@@ -1,7 +1,8 @@
-// The weakest narrator in a chain, by the critics' rank scale (rotba).
-// Parameter: $ids — narrator ids in the chain.
-MATCH (n:Narrator)
-WHERE n.id IN $ids
-RETURN n.name AS name, n.rank AS rank, n.rotba AS rotba
+// The weakest graded narrator in one chain, by the critics' rank scale
+// (rotba; -1 in the store means the source gives no rank).
+// Parameter: $cid — chain id.
+MATCH (c:Chain {id: $cid})-[:LINK]->(n:Narrator)
+WHERE n.rotba >= 0
+RETURN n.id AS id, n.rotba AS rotba
 ORDER BY n.rotba DESC
 LIMIT 1;

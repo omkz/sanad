@@ -1,5 +1,7 @@
-// Meetings that could never have happened: student born after teacher died.
+// Meetings that could never have happened, judged only between
+// neighbours in the same recorded chain (positions p and p+1).
 // Years are Hijri; -9999 marks an unknown year in the store.
-MATCH (t:Narrator)-[:TAUGHT]->(s:Narrator)
-WHERE t.died <> -9999 AND s.born <> -9999 AND s.born > t.died
-RETURN t.name AS teacher, t.died AS teacherDied, s.name AS student, s.born AS studentBorn;
+// Parameter: $cid — chain id.
+MATCH (c:Chain {id: $cid})-[a:LINK]->(t:Narrator), (c)-[b:LINK]->(s:Narrator)
+WHERE b.pos = a.pos + 1 AND t.died <> -9999 AND s.born <> -9999 AND s.born > t.died
+RETURN t.id AS teacher, s.id AS student;

@@ -1,4 +1,4 @@
-// Verify every link of one chain exists in the graph.
-// Parameters: $a, $b — narrator ids of two consecutive narrators.
-MATCH (a:Narrator {id: $a})-[:TAUGHT]->(b:Narrator {id: $b})
-RETURN count(*) AS n;
+// Verify one recorded chain exists in the graph, link by link.
+// Parameter: $cid — chain id like "146_1#0" (bhid#index).
+MATCH (c:Chain {id: $cid})-[:LINK]->(n:Narrator)
+RETURN count(n) AS n;

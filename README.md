@@ -49,16 +49,27 @@ npm run build
 
 ## How Relate is used
 
-The graph is one Relate file, `data/sanad.rl` (Narrator and Hadith
-nodes, `TAUGHT` and `NARRATED_BY` edges), committed here so anyone can
-open it. One file is enough: the graph is small, the demo needs zero
-setup, and a judge can verify a single file faster than a server.
+The graph is one Relate file, `data/sanad.rl`, committed here so anyone
+can open it. Its schema keeps every recorded transmission intact:
+`Hadith` nodes own `Chain` nodes, and each Chain owns its ordered
+`LINK` edges to `Narrator` nodes (position included), so a check always
+traverses one real chain — never a route stitched together from other
+chains. `TAUGHT` edges exist as a derived convenience for
+teacher/student listings; verdicts never read them.
 
-In the browser, `@relate/relate-wasm` loads the same graph and answers
-the checks with Cypher: every link of the chain verified in the graph,
-the weakest narrator ranked, impossible meetings flagged (a student
-born after his teacher died), and corroborating narrations counted by
-cluster.
+The MCP server opens `data/sanad.rl` directly. The browser demo builds
+the identical graph in the WASM engine at startup: the WASM package
+offers an in-memory database and OPFS databases inside a worker, but no
+way to load a .rl file's bytes on the page thread, so the demo seeds
+from the same data the store was built from (`npm run data` writes
+both). Either way, the checks are the same Cypher, from one shared
+module (`src/checks-core.mjs`): every link of the chain verified, the
+weakest narrator ranked, impossible meetings flagged between
+neighbouring links only, ungraded narrators reported as ungraded
+(never silently counted as trustworthy), and route influence counted
+over recorded chains. Paste matching is the one non-graph piece: word
+overlap over the texts locates candidate hadiths, and the graph does
+the judging.
 
 `scripts/mcp-server.mjs` exposes the same checks to AI agents over MCP
 (`check_hadith`, `narrator_profile`, `compare_chains`, `graph_stats`,
