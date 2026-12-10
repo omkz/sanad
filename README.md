@@ -57,12 +57,19 @@ traverses one real chain — never a route stitched together from other
 chains. `TAUGHT` edges exist as a derived convenience for
 teacher/student listings; verdicts never read them.
 
-The MCP server opens `data/sanad.rl` directly. The browser demo builds
-the identical graph in the WASM engine at startup: the WASM package
-offers an in-memory database and OPFS databases inside a worker, but no
-way to load a .rl file's bytes on the page thread, so the demo seeds
-from the same data the store was built from (`npm run data` writes
-both). Either way, the checks are the same Cypher, from one shared
+The MCP server opens `data/sanad.rl` directly. The browser demo keeps
+its own persistent store: on the first visit it builds the graph into
+an OPFS database inside a worker, and later visits reopen that store
+instead of rebuilding (about 0.7s instead of 14s in our test). A
+seed-version marker inside the store forces a rebuild when the data
+changes, so nobody is stuck with stale data. We tried importing the
+.rl file's bytes into OPFS directly; the WASM package has no import
+API, and its OPFS layout (a catalog plus WAL slots) is a different
+container from the single-file store, so the browser store is seeded
+from the same data `data/sanad.rl` was built from (`npm run data`
+writes both). Browsers without OPFS support build the graph in memory
+for that visit, and the status line says which path is active. Either
+way, the checks are the same Cypher, from one shared
 module (`src/checks-core.mjs`): every link of the chain verified, the
 weakest narrator ranked, impossible meetings flagged between
 neighbouring links only, ungraded narrators reported as ungraded
