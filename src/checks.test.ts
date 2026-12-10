@@ -1,0 +1,100 @@
+import { describe, expect, it } from "vitest";
+import { checkChain, commonNarrators, isImpossibleMeeting } from "./checks";
+import type { Narrator } from "./types";
+
+const n = (id: number, rotba: number, born: number | null, died: number | null): Narrator => ({
+  id,
+  name: `N${id}`,
+  shortName: `N${id}`,
+  rank: "",
+  rotba,
+  born,
+  died,
+  place: "",
+});
+
+describe("chain checks", () => {
+  it("flags a student born after the teacher died", () => {
+    expect(isImpossibleMeeting(n(1, 2, 0, 100), n(2, 2, 150, 220))).toBe(true);
+    expect(isImpossibleMeeting(n(1, 2, 0, 100), n(2, 2, 50, 140))).toBe(false);
+    expect(isImpossibleMeeting(n(1, 2, null, 100), n(2, 2, 150, 220))).toBe(true);
+    expect(isImpossibleMeeting(n(1, 2, 0, 100), n(2, 2, null, 220))).toBe(false);
+  });
+
+  it("marks a chain with a weak narrator as weak", () => {
+    const byId = new Map([
+      [1, n(1, 1, -40, 23)],
+      [2, n(2, 8, 0, 90)],
+      [3, n(3, 2, 50, 140)],
+    ]);
+    const r = checkChain([1, 2, 3], byId);
+    expect(r.verdict).toBe("weak");
+    expect(r.weakest?.id).toBe(2);
+  });
+
+  it("marks a temporally impossible chain as broken", () => {
+    const byId = new Map([
+      [1, n(1, 2, 0, 100)],
+      [2, n(2, 2, 300, 360)],
+    ]);
+    expect(checkChain([1, 2], byId).verdict).toBe("broken");
+  });
+
+  it("marks a chain with the source break marker as broken", () => {
+    const byId = new Map([
+      [1, n(1, 1, -40, 23)],
+      [2, n(2, 2, 0, 90)],
+      [30000, n(30000, 0, null, null)],
+    ]);
+    const r = checkChain([1, 30000, 2], byId);
+    expect(r.verdict).toBe("broken");
+    expect(r.hasBreakMarker).toBe(true);
+  });
+
+  it("notes a tight meeting when the student was a small child", () => {
+    const byId = new Map([
+      [1, n(1, 2, 0, 100)],
+      [2, n(2, 2, 95, 170)],
+    ]);
+    const r = checkChain([1, 2], byId);
+    expect(r.verdict).toBe("intact");
+    expect(r.tightMeetings[0]?.age).toBe(5);
+  });
+
+  it("finds common narrators between two chains", () => {
+    expect(commonNarrators([1, 2, 3, 4], [9, 3, 4, 5])).toEqual([3, 4]);
+  });
+});
+
+import { findForwardMatches } from "./checks";
+import type { Hadith } from "./types";
+
+const h = (bhid: string, english: string, indonesian = "", arabic = ""): Hadith => ({
+  bhid,
+  book: "Test",
+  number: 1,
+  grade: 0,
+  clusterId: "1",
+  arabic,
+  indonesian,
+  english,
+  chains: [],
+});
+
+describe("forward matching", () => {
+  it("finds the closest hadith for a pasted forward", () => {
+    const hadiths = [
+      h("a", "actions are but by intentions and every person shall have only that which he intended"),
+      h("b", "the best among you are those who learn the quran and teach it"),
+    ];
+    const m = findForwardMatches(hadiths, "Rasulullah bersabda actions are but by intentions, share this!");
+    expect(m[0]?.hadith.bhid).toBe("a");
+    expect(m[0]?.score).toBeGreaterThan(0.3);
+  });
+
+  it("returns nothing for unrelated text or a too-short paste", () => {
+    const hadiths = [h("a", "actions are but by intentions")];
+    expect(findForwardMatches(hadiths, "promo diskon besar besaran hari ini saja")).toEqual([]);
+    expect(findForwardMatches(hadiths, "hi")).toEqual([]);
+  });
+});
