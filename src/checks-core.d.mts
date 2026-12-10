@@ -60,3 +60,28 @@ export const CYPHER: {
 
 export function seedVersion(seed: Seed): string;
 export function shouldReseed(storedVersion: string | null, currentVersion: string): boolean;
+
+export function looseTokenize(text: string): string[];
+
+export interface TextIndex {
+  order: string[];
+  tokens: Record<string, number[]>;
+}
+export function buildTextIndex(texts: { bhid: string; arabic: string; indonesian: string; english: string }[]): TextIndex;
+export interface PasteIndexMatch {
+  bhid: string;
+  score: number;
+  matchedWords: number;
+}
+export function pasteIndexMatches(index: TextIndex, pasted: string, limit?: number): PasteIndexMatch[];
+export function searchIndexCandidates(
+  index: TextIndex,
+  needle: string
+): { mode: "exact" | "verify" | "fallback"; bhids: string[] };
+
+export interface DataManifest {
+  version: string;
+  files: Record<string, string>;
+}
+export function manifestVersionOk(manifest: DataManifest | null, expectedVersion: string): boolean;
+export function checksumOk(manifest: DataManifest | null, path: string, sha256Hex: string): boolean;

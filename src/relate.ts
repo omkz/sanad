@@ -10,7 +10,20 @@ import type {
   NarratorDetail,
   Seed,
 } from "./types";
-import { CYPHER, chainId, checkChain, findForwardMatches, seedVersion, shouldReseed, verdictFromParts } from "./checks-core.mjs";
+import {
+  CYPHER,
+  chainId,
+  checkChain,
+  checksumOk,
+  manifestVersionOk,
+  pasteIndexMatches,
+  searchIndexCandidates,
+  seedVersion,
+  shouldReseed,
+  verdictFromParts,
+  type DataManifest,
+  type TextIndex,
+} from "./checks-core.mjs";
 import { SEED_VERSION } from "./data-version";
 
 export { seedVersion, shouldReseed };
@@ -38,6 +51,8 @@ let worker: Worker | null = null;
 let memDb: { execute: (s: string, p: string | null) => string } | null = null;
 let seedCache: Seed | null = null;
 let textsCache: (HadithTexts & HadithStub)[] | null = null;
+let textIndexCache: TextIndex | null = null;
+let stubCache: HadithStub[] = [];
 const clusterCache = new Map<string, (HadithTexts & HadithStub)[]>();
 let rpcSeq = 0;
 const rpcPending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
@@ -45,29 +60,76 @@ const rpcPending = new Map<number, { resolve: (v: unknown) => void; reject: (e: 
 const base = import.meta.env.BASE_URL || "./";
 const dataUrl = (name: string) => new URL(`${base}data/${name}`, document.baseURI).href;
 
+/** Data integrity: every data file is verified against the build's
+ *  manifest (one version + SHA-256 per file) before use. A mismatch
+ *  triggers one cache-busted refetch; a persistent mismatch is an
+ *  error, never silently mixed data. */
+let manifestPromise: Promise<DataManifest> | null = null;
+function fetchManifest(): Promise<DataManifest> {
+  if (!manifestPromise) {
+    manifestPromise = (async () => {
+      for (const suffix of ["", `?v=${SEED_VERSION}`]) {
+        const res = await fetch(dataUrl(`manifest.json${suffix}`));
+        if (!res.ok) continue;
+        const manifest = (await res.json()) as DataManifest;
+        if (manifestVersionOk(manifest, SEED_VERSION)) return manifest;
+      }
+      throw new Error("data integrity check failed: manifest version mismatch");
+    })();
+  }
+  return manifestPromise;
+}
+
+async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function verifiedFetchJson<T>(name: string): Promise<T> {
+  const manifest = await fetchManifest();
+  for (const suffix of ["", `?v=${SEED_VERSION}`]) {
+    const res = await fetch(dataUrl(`${name}${suffix}`));
+    if (!res.ok) throw new Error(`${name} fetch failed: ${res.status}`);
+    const bytes = await res.arrayBuffer();
+    if (checksumOk(manifest, name, await sha256Hex(bytes))) {
+      return JSON.parse(new TextDecoder().decode(bytes)) as T;
+    }
+  }
+  throw new Error(`data integrity check failed for ${name}`);
+}
+
 async function fetchSeed(): Promise<Seed> {
   if (seedCache) return seedCache;
-  const res = await fetch(dataUrl("seed.json"));
-  if (!res.ok) throw new Error(`seed fetch failed: ${res.status}`);
-  seedCache = (await res.json()) as Seed;
+  const seed = await verifiedFetchJson<Seed>("seed.json");
+  if (seed.version !== SEED_VERSION) throw new Error("data integrity check failed: seed version mismatch");
+  seedCache = seed;
   engineInfo.seedDownloaded = true;
   return seedCache;
 }
 
 async function fetchTexts(): Promise<(HadithTexts & HadithStub)[]> {
   if (textsCache) return textsCache;
-  const res = await fetch(dataUrl("texts.json"));
-  if (!res.ok) throw new Error(`texts fetch failed: ${res.status}`);
-  textsCache = (await res.json()) as (HadithTexts & HadithStub)[];
+  textsCache = await verifiedFetchJson<(HadithTexts & HadithStub)[]>("texts.json");
   return textsCache;
+}
+
+/** The inverted text index: search and paste matching read this instead
+ *  of downloading every hadith text. Fetched lazily on first use. */
+async function fetchTextIndex(): Promise<TextIndex> {
+  if (textIndexCache) return textIndexCache;
+  const index = await verifiedFetchJson<TextIndex & { version: string }>("text-index.json");
+  if (index.version !== SEED_VERSION) throw new Error("data integrity check failed: text index version mismatch");
+  textIndexCache = index;
+  return textIndexCache;
 }
 
 async function fetchClusterTexts(clusterId: string): Promise<(HadithTexts & HadithStub)[]> {
   const hit = clusterCache.get(clusterId);
   if (hit) return hit;
-  const res = await fetch(dataUrl(`clusters/${clusterId}.json`));
-  if (!res.ok) throw new Error(`cluster fetch failed: ${res.status}`);
-  const body = (await res.json()) as { hadiths: (HadithTexts & HadithStub)[] };
+  const body = await verifiedFetchJson<{ version: string; hadiths: (HadithTexts & HadithStub)[] }>(
+    `clusters/${clusterId}.json`
+  );
+  if (body.version !== SEED_VERSION) throw new Error("data integrity check failed: cluster version mismatch");
   clusterCache.set(clusterId, body.hadiths);
   return body.hadiths;
 }
@@ -293,16 +355,22 @@ function narratorFromRow(r: Record<string, unknown>): Narrator {
 export async function listHadiths(): Promise<HadithStub[]> {
   if (engineUp()) {
     const rows = await q(CYPHER.hadithList, {});
-    return rows.map((r) => ({
+    stubCache = rows.map((r) => ({
       bhid: String(r.bhid),
       book: String(r.book),
       number: Number(r.number),
       grade: Number(r.grade),
       clusterId: String(r.clusterId),
     }));
+    return stubCache;
   }
   const seed = await fetchSeed();
-  return seed.hadiths.map((h) => ({ bhid: h.bhid, book: h.book, number: h.number, grade: h.grade, clusterId: h.clusterId }));
+  stubCache = seed.hadiths.map((h) => ({ bhid: h.bhid, book: h.book, number: h.number, grade: h.grade, clusterId: h.clusterId }));
+  return stubCache;
+}
+
+function stubByBhid(bhid: string): HadithStub | undefined {
+  return stubCache.find((s) => s.bhid === bhid);
 }
 
 export async function getCounts(): Promise<GraphCounts> {
@@ -441,11 +509,46 @@ export async function influenceRelate(
   return narratorInfluence(seed.hadiths, clusterId, narratorId);
 }
 
-/** Text search over hadith texts. The text index (texts.json) is fetched
- *  lazily the first time a search actually needs the texts. */
+/** Text search over hadith texts, substring semantics unchanged. The
+ *  inverted index narrows the corpus to candidates first: a
+ *  single-token needle is exact from postings alone; a phrase needle
+ *  is verified against the candidates' cluster files. Only a needle
+ *  with no word tokens, or one whose candidates span most of the
+ *  corpus, falls back to scanning texts.json. */
 export async function searchTextBhids(query: string): Promise<Set<string>> {
   const needle = query.trim().toLowerCase();
   if (!needle) return new Set();
+  const index = await fetchTextIndex();
+  const { mode, bhids } = searchIndexCandidates(index, needle);
+  if (mode === "exact") return new Set(bhids);
+  if (mode === "verify") {
+    const clusterIds = new Set<string>();
+    for (const bhid of bhids) {
+      const stub = stubByBhid(bhid);
+      if (stub) clusterIds.add(stub.clusterId);
+    }
+    if (textsCache) {
+      const wanted = new Set(bhids);
+      return new Set(
+        textsCache
+          .filter((t) => wanted.has(t.bhid))
+          .filter((t) => [t.english, t.indonesian, t.arabic].join(" ").toLowerCase().includes(needle))
+          .map((t) => t.bhid)
+      );
+    }
+    if (clusterIds.size > 0 && clusterIds.size <= 60) {
+      const wanted = new Set(bhids);
+      const out = new Set<string>();
+      for (const clusterId of clusterIds) {
+        for (const t of await fetchClusterTexts(clusterId)) {
+          if (wanted.has(t.bhid) && [t.english, t.indonesian, t.arabic].join(" ").toLowerCase().includes(needle)) {
+            out.add(t.bhid);
+          }
+        }
+      }
+      return out;
+    }
+  }
   const texts = await fetchTexts();
   return new Set(
     texts
@@ -454,8 +557,13 @@ export async function searchTextBhids(query: string): Promise<Set<string>> {
   );
 }
 
-/** One hadith's texts from the lazily fetched text index. */
+/** One hadith's texts, from its cluster file (fetched on demand). */
 export async function getTextEntry(bhid: string): Promise<(HadithTexts & HadithStub) | null> {
+  const stub = stubByBhid(bhid);
+  if (stub) {
+    const entries = await fetchClusterTexts(stub.clusterId);
+    return entries.find((t) => t.bhid === bhid) ?? null;
+  }
   const texts = await fetchTexts();
   return texts.find((t) => t.bhid === bhid) ?? null;
 }
@@ -466,16 +574,18 @@ export interface PasteCandidate {
   matchedWords: number;
 }
 
-/** Paste-a-forward matching: word overlap over the lazily fetched text
- *  index locates candidates; the graph judges them. */
+/** Paste-a-forward matching: word overlap over the inverted index
+ *  locates candidates (identical scoring to the full-text scan); the
+ *  graph judges them. */
 export async function pasteCandidates(pasted: string): Promise<PasteCandidate[]> {
-  const texts = await fetchTexts();
-  const asHadiths = texts.map((t) => ({ ...t, chains: [] as number[][] })) as Hadith[];
-  return findForwardMatches(asHadiths, pasted, 5).map((m) => ({
-    stub: { bhid: m.hadith.bhid, book: m.hadith.book, number: m.hadith.number, grade: m.hadith.grade, clusterId: m.hadith.clusterId },
-    score: m.score,
-    matchedWords: m.matchedWords,
-  }));
+  const index = await fetchTextIndex();
+  const matches = pasteIndexMatches(index, pasted, 5);
+  const out: PasteCandidate[] = [];
+  for (const m of matches) {
+    const stub = stubByBhid(m.bhid);
+    if (stub) out.push({ stub, score: m.score, matchedWords: m.matchedWords });
+  }
+  return out;
 }
 
 /** Run the chain checks. With an engine up, every part of the verdict

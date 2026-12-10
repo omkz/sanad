@@ -32,6 +32,9 @@ export interface Hadith {
 
 export interface Seed {
   builtAt: string;
+  /** Content version (seedVersion of this seed); ties the seed to the
+   *  store marker, cluster files, text index, and manifest. */
+  version?: string;
   sources: string[];
   hadiths: Hadith[];
   narrators: Narrator[];

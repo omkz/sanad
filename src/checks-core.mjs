@@ -110,6 +110,91 @@ export function differingWords(pasted, h, cap = 12) {
   return out;
 }
 
+/** Split into letter/number runs of any length. Text search matches
+ *  substrings, so its index needs short tokens too ("by", "di"). */
+export function looseTokenize(text) {
+  return text
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w.length >= 1);
+}
+
+/** Inverted text index: token -> indexes into `order` (hadiths in the
+ *  same order as the texts file). Built by scripts/build-data.mjs into
+ *  public/data/text-index.json so search and paste matching do not have
+ *  to download every hadith text. */
+export function buildTextIndex(texts) {
+  const order = texts.map((t) => t.bhid);
+  const tokens = {};
+  texts.forEach((t, i) => {
+    const seen = new Set([
+      ...looseTokenize(t.arabic),
+      ...looseTokenize(t.indonesian),
+      ...looseTokenize(t.english),
+    ]);
+    for (const w of seen) {
+      if (!tokens[w]) tokens[w] = [];
+      tokens[w].push(i);
+    }
+  });
+  return { order, tokens };
+}
+
+/** Paste matching over the index. Reproduces findForwardMatches exactly:
+ *  matched = distinct query tokens (length >= 3) present in the hadith's
+ *  token set, same threshold, same sort, same tie order (index order). */
+export function pasteIndexMatches(index, pasted, limit = 5) {
+  const queryWords = new Set(tokenize(pasted));
+  if (queryWords.size < 3) return [];
+  const counts = new Map();
+  for (const w of queryWords) {
+    for (const i of index.tokens[w] ?? []) counts.set(i, (counts.get(i) ?? 0) + 1);
+  }
+  const scored = [];
+  index.order.forEach((bhid, i) => {
+    const matched = counts.get(i) ?? 0;
+    if (matched >= 3) scored.push({ bhid, score: matched / queryWords.size, matchedWords: matched });
+  });
+  return scored.sort((a, b) => b.score - a.score || b.matchedWords - a.matchedWords).slice(0, limit);
+}
+
+/** Candidate hadiths for a substring text search, from the index alone.
+ *  A substring match implies every needle token lies inside some text
+ *  token, so intersecting per-token posting unions is a superset of the
+ *  true matches. For a single-token needle the candidate set is exact
+ *  (the match lies inside one token). Multi-token needles need phrase
+ *  verification against the candidate texts. A needle with no tokens
+ *  (pure punctuation) cannot use the index. */
+export function searchIndexCandidates(index, needle) {
+  const parts = looseTokenize(needle);
+  if (parts.length === 0) return { mode: "fallback", bhids: [] };
+  let current = null;
+  for (const part of parts) {
+    const hits = new Set();
+    for (const [token, postings] of Object.entries(index.tokens)) {
+      if (token.includes(part)) for (const i of postings) hits.add(i);
+    }
+    current = current === null ? hits : new Set([...current].filter((i) => hits.has(i)));
+    if (current.size === 0) break;
+  }
+  const bhids = [...current].sort((a, b) => a - b).map((i) => index.order[i]);
+  const exact = parts.length === 1 && needle === parts[0];
+  return { mode: exact ? "exact" : "verify", bhids };
+}
+
+/** Data-integrity manifest helpers. The manifest (written by
+ *  scripts/build-data.mjs) pins one data version and a SHA-256 per
+ *  artifact; seed, texts, index, cluster files, and the store must all
+ *  belong to that version, or the consumer refetches/rebuilds instead
+ *  of mixing data. */
+export function manifestVersionOk(manifest, expectedVersion) {
+  return !!manifest && manifest.version === expectedVersion && typeof manifest.files === "object";
+}
+
+export function checksumOk(manifest, path, sha256Hex) {
+  return !!manifest && manifest.files?.[path] === sha256Hex;
+}
+
 /** Seed-side influence math. The Relate version (CYPHER.influence*) must
  *  return the same numbers; both count recorded Chain routes. */
 export function narratorInfluence(hadiths, clusterId, narratorId) {
