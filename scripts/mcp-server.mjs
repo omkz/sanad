@@ -119,4 +119,65 @@ server.tool("graph_stats", "Counts of hadiths, narrators, and teacher-student ed
   };
 });
 
+function tokenize(text) {
+  return text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3);
+}
+
+server.tool(
+  "verify_paste",
+  "Match a pasted forwarded hadith text against the stored corpus. Returns the closest hadiths with word-match strength, the words in the paste that are not in the matched hadith, and each match's chain verdict. A match locates a candidate; the chain verdict does the judging. No match does not prove a forward fake.",
+  { text: z.string().describe("The forwarded hadith text, any language") },
+  async ({ text }) => {
+    const queryWords = new Set(tokenize(text));
+    const scored = [];
+    for (const h of seed.hadiths) {
+      const haystack = new Set([...tokenize(h.arabic), ...tokenize(h.indonesian), ...tokenize(h.english)]);
+      let matched = 0;
+      for (const w of queryWords) if (haystack.has(w)) matched++;
+      if (matched >= 3) scored.push({ h, score: matched / Math.max(queryWords.size, 1) });
+    }
+    scored.sort((a, b) => b.score - a.score);
+    const top = scored.slice(0, 3).map(({ h, score }) => {
+      const haystack = new Set([...tokenize(h.arabic), ...tokenize(h.indonesian), ...tokenize(h.english)]);
+      const differing = [...queryWords].filter((w) => !haystack.has(w)).slice(0, 12);
+      return {
+        bhid: h.bhid,
+        book: h.book,
+        number: h.number,
+        scholarsGrade: h.grade,
+        wordMatch: Math.round(score * 100),
+        strength: score >= 0.8 ? "strong" : score >= 0.5 ? "close" : "partial",
+        differingWords: differing,
+        chains: h.chains.map(chainVerdict),
+      };
+    });
+    return { content: [{ type: "text", text: JSON.stringify({ matches: top }, null, 1) }] };
+  }
+);
+
+server.tool(
+  "narrator_influence",
+  "How much of one hadith family's transmission runs through a narrator, and how many routes survive if he is removed. Give the narrator id and any hadith id (bhid) from the family.",
+  { narratorId: z.number(), bhid: z.string() },
+  async ({ narratorId, bhid }) => {
+    const h = seed.hadiths.find((x) => x.bhid === bhid);
+    const n = byId.get(narratorId);
+    if (!h || !n) return { content: [{ type: "text", text: JSON.stringify({ error: "unknown narrator or hadith" }) }] };
+    const family = seed.hadiths.filter((x) => x.clusterId === h.clusterId);
+    let total = 0, through = 0;
+    for (const f of family) for (const c of f.chains) { total++; if (c.includes(narratorId)) through++; }
+    return {
+      content: [{
+        type: "text",
+        text: JSON.stringify({
+          narrator: n.latin || n.name,
+          familyRoutes: total,
+          routesThrough: through,
+          routesSurvivingWithout: total - through,
+        }),
+      }],
+    };
+  }
+);
+
 await server.connect(new StdioServerTransport());
