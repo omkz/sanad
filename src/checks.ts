@@ -8,6 +8,6 @@ export function gradeLabel(grade: number, grades: readonly string[], unknown: st
   return grade >= 0 && grade < grades.length ? grades[grade] : unknown;
 }
 
-export function hadithTitle(h: Hadith): string {
+export function hadithTitle(h: { book: string; number: number }): string {
   return `${h.book} ${h.number}`;
 }
