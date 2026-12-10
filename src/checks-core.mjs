@@ -141,6 +141,28 @@ export function chainId(bhid, index) {
  *  every check traverses one recorded transmission — never combinations
  *  stitched together from other chains. rotba -1 in the store = ungraded;
  *  born/died -9999 = unknown year. */
+/** Content version of the seed data. Any data change produces a new
+ *  version, which makes a browser's OPFS store rebuild instead of going
+ *  stale. build-data.mjs stamps this into src/data-version.ts so the
+ *  browser can check its store without downloading the seed. */
+export function seedVersion(seed) {
+  const basis = JSON.stringify({
+    builtAt: seed.builtAt,
+    hadiths: seed.hadiths.map((h) => [h.bhid, h.chains]),
+    narrators: seed.narrators.map((n) => [n.id, n.rotba, n.born, n.died]),
+  });
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < basis.length; i++) {
+    hash ^= basis.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return `v${hash.toString(16)}`;
+}
+
+export function shouldReseed(storedVersion, currentVersion) {
+  return storedVersion !== currentVersion;
+}
+
 export const CYPHER = {
   chainLinkCount: `MATCH (c:Chain {id: $cid})-[:LINK]->(n:Narrator) RETURN count(n) AS n`,
   chainWeakest: `MATCH (c:Chain {id: $cid})-[:LINK]->(n:Narrator)
@@ -164,4 +186,32 @@ export const CYPHER = {
     RETURN count(DISTINCT ch) AS n`,
   influenceCorpus: `MATCH (ch:Chain)-[:LINK]->(n:Narrator {id: $id}) RETURN count(DISTINCT ch) AS n`,
   graphStats: `MATCH (h:Hadith) RETURN count(h) AS n`,
+  hadithList:
+    `MATCH (h:Hadith) RETURN h.bhid AS bhid, h.book AS book, h.number AS number, h.grade AS grade, h.clusterId AS clusterId ORDER BY h.book, h.number`,
+  hadithChains:
+    `MATCH (h:Hadith {bhid: $bhid})-[:HAS_CHAIN]->(c:Chain)-[l:LINK]->(n:Narrator)
+     RETURN c.id AS cid, l.pos AS pos, n.id AS nid, n.name AS name, n.shortName AS shortName,
+            n.rank AS rank, n.rotba AS rotba, n.born AS born, n.died AS died, n.place AS place, n.latin AS latin
+     ORDER BY c.id, l.pos`,
+  narratorById:
+    `MATCH (n:Narrator {id: $id})
+     RETURN n.id AS id, n.name AS name, n.shortName AS shortName, n.rank AS rank, n.rotba AS rotba,
+            n.born AS born, n.died AS died, n.place AS place, n.latin AS latin, n.opinionsJson AS opinionsJson`,
+  teachersOf:
+    `MATCH (t:Narrator)-[:TAUGHT]->(n:Narrator {id: $id}) RETURN t.id AS id, t.name AS name, t.shortName AS shortName, t.latin AS latin ORDER BY t.name`,
+  studentsOf:
+    `MATCH (n:Narrator {id: $id})-[:TAUGHT]->(s:Narrator) RETURN s.id AS id, s.name AS name, s.shortName AS shortName, s.latin AS latin ORDER BY s.name`,
+  hadithsOfNarrator:
+    `MATCH (c:Chain)-[:LINK]->(n:Narrator {id: $id})
+     RETURN DISTINCT c.bhid AS bhid, c.book AS book, c.grade AS grade ORDER BY c.book, c.bhid`,
+  clusterSiblings:
+    `MATCH (h:Hadith {clusterId: $c}) OPTIONAL MATCH (h)-[:HAS_CHAIN]->(ch:Chain)
+     RETURN h.bhid AS bhid, h.book AS book, h.number AS number, h.grade AS grade, count(ch) AS chains
+     ORDER BY h.book, h.number`,
+  chainCount:
+    `MATCH (c:Chain) RETURN count(c) AS n`,
+  cleanCountRows:
+    `MATCH (c:Chain)-[l:LINK]->(n:Narrator)
+     RETURN c.bhid AS bhid, c.id AS cid, l.pos AS pos, n.id AS nid, n.rotba AS rotba, n.born AS born, n.died AS died
+     ORDER BY c.id, l.pos`,
 };

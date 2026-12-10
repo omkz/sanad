@@ -39,6 +39,54 @@ export interface Seed {
 
 export type Lang = "en" | "id";
 
+/** A hadith as the graph knows it: identity and grading, no texts.
+ *  Texts live in per-cluster JSON documents the app fetches on demand. */
+export interface HadithStub {
+  bhid: string;
+  book: string;
+  number: number;
+  grade: number;
+  clusterId: string;
+  /** Recorded chain count, when the query that produced this stub counted them. */
+  chainCount?: number;
+}
+
+export interface HadithTexts {
+  bhid: string;
+  arabic: string;
+  indonesian: string;
+  english: string;
+}
+
+/** Everything the hadith view shows: graph identity, document texts,
+ *  and the recorded chains with their narrators, all from the graph. */
+export interface HadithDetail extends HadithStub {
+  texts: HadithTexts;
+  chains: { chain: number[]; narrators: Narrator[] }[];
+  siblings: HadithStub[];
+}
+
+export interface NarratorStub {
+  id: number;
+  name: string;
+  shortName: string;
+  latin?: string;
+}
+
+export interface NarratorDetail {
+  narrator: Narrator;
+  teachers: NarratorStub[];
+  students: NarratorStub[];
+  hadiths: { bhid: string; book: string; number: number; grade: number }[];
+}
+
+export interface GraphCounts {
+  hadiths: number;
+  narrators: number;
+  chains: number;
+  cleanChains: number;
+}
+
 export interface ChainReport {
   chain: number[];
   pathVerified: boolean;

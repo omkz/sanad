@@ -59,12 +59,16 @@ function seedGraph(seed, version) {
       seed.narrators.map((n) => ({
         id: n.id,
         name: n.name,
+        shortName: n.shortName || "",
         rank: n.rank,
         rotba: n.rotba ?? -1,
         born: n.born ?? -9999,
         died: n.died ?? -9999,
+        place: n.place || "",
+        latin: n.latin || "",
+        opinionsJson: JSON.stringify(n.opinions ?? []),
       })),
-      ["id", "name", "rank", "rotba", "born", "died"]
+      ["id", "name", "shortName", "rank", "rotba", "born", "died", "place", "latin", "opinionsJson"]
     );
     progress("seeding hadiths");
     createBatch(
@@ -164,13 +168,16 @@ self.onmessage = async (e) => {
       } catch {
         stored = null;
       }
-      let seeded = false;
-      if (stored !== payload.version) {
-        if (stored !== null) db.reset();
-        seedGraph(payload.seed, payload.version);
-        seeded = true;
+      if (stored === payload.version) {
+        // Store is current: the page never needs to download the seed.
+        self.postMessage({ id, ok: true, result: { path: "opfs", seeded: false, storedVersion: stored } });
+      } else {
+        self.postMessage({ id, ok: true, result: { path: "opfs", needsSeed: true, storedVersion: stored } });
       }
-      self.postMessage({ id, ok: true, result: { path: "opfs", seeded, storedVersion: stored } });
+    } else if (type === "seed") {
+      if (payload.reset) db.reset();
+      seedGraph(payload.seed, payload.version);
+      self.postMessage({ id, ok: true, result: { path: "opfs", seeded: true } });
     } else if (type === "exec") {
       self.postMessage({ id, ok: true, result: exec(payload.q, payload.p) });
     } else {

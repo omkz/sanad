@@ -1,4 +1,4 @@
-import type { ChainReport, Hadith, Narrator } from "./types";
+import type { ChainReport, Hadith, Narrator, Seed } from "./types";
 
 export const WEAK_ROTBA: number;
 export const BREAK_MARKER: number;
@@ -47,4 +47,16 @@ export const CYPHER: {
   influenceThrough: string;
   influenceCorpus: string;
   graphStats: string;
+  hadithList: string;
+  hadithChains: string;
+  narratorById: string;
+  teachersOf: string;
+  studentsOf: string;
+  hadithsOfNarrator: string;
+  clusterSiblings: string;
+  chainCount: string;
+  cleanCountRows: string;
 };
+
+export function seedVersion(seed: Seed): string;
+export function shouldReseed(storedVersion: string | null, currentVersion: string): boolean;
