@@ -1,5 +1,5 @@
 {
- "builtAt": "2026-12-10T08:49:23.679Z",
+ "builtAt": "2026-12-10T09:02:57.351Z",
  "sources": [
   "Jawami' al-Kalim open dataset via hadith.adhamzahran.com API (chains, narrator biographies, verdicts)",
   "fawazahmed0/hadith-api editions (Unlicense) for Indonesian and English translations"
@@ -18545,7 +18545,7 @@
    "born": null,
    "died": 78,
    "place": "المدينة",
-   "latin": "",
+   "latin": "Jabir ibn Abdullah",
    "opinions": [
     {
      "critic": "أبو حاتم بن حبان البستي",
@@ -18582,7 +18582,7 @@
    "born": 22,
    "died": 94,
    "place": "المدينة",
-   "latin": "",
+   "latin": "Abu Salamah ibn Abd al-Rahman",
    "opinions": [
     {
      "critic": "أبو القاسم بن عساكر",
@@ -18619,7 +18619,7 @@
    "born": 96,
    "died": 154,
    "place": "اليمن ، البصرة",
-   "latin": "",
+   "latin": "Ma'mar ibn Rashid",
    "opinions": [
     {
      "critic": "أبو بكر البيهقي",
@@ -19425,7 +19425,7 @@
    "born": null,
    "died": 101,
    "place": "المدينة ، الكوفة",
-   "latin": "",
+   "latin": "Abu Salih al-Samman",
    "opinions": [
     {
      "critic": "إبراهيم الحربي",
@@ -19906,7 +19906,7 @@
    "born": 113,
    "died": 194,
    "place": "بغداد ، الكوفة",
-   "latin": "",
+   "latin": "Muhammad ibn Khazim (Abu Mu'awiyah)",
    "opinions": [
     {
      "critic": "أبو الفرج ابن الجوزي",
@@ -20276,7 +20276,7 @@
    "born": 61,
    "died": 117,
    "place": "واسط ، البصرة",
-   "latin": "",
+   "latin": "Qatadah ibn Di'amah",
    "opinions": [
     {
      "critic": "أبو حاتم الرازي",
@@ -20905,7 +20905,7 @@
    "born": null,
    "died": 63,
    "place": "",
-   "latin": "",
+   "latin": "Abu Sa'id al-Khudri",
    "opinions": [
     {
      "critic": "أبو حاتم الرازي",
@@ -21571,7 +21571,7 @@
    "born": 17,
    "died": 92,
    "place": "المدينة",
-   "latin": "",
+   "latin": "Sa'id ibn al-Musayyab",
    "opinions": [
     {
      "critic": "أبو حاتم الرازي",
@@ -21756,7 +21756,7 @@
    "born": 150,
    "died": 240,
    "place": "بغلان",
-   "latin": "",
+   "latin": "Qutaybah ibn Sa'id",
    "opinions": [
     {
      "critic": "أبو الحسن بن القطان الفاسي",
@@ -22274,7 +22274,7 @@
    "born": null,
    "died": 180,
    "place": "بغداد ، المدينة",
-   "latin": "",
+   "latin": "Isma'il ibn Ja'far",
    "opinions": [
     {
      "critic": "أبو حاتم بن حبان البستي",
@@ -22422,7 +22422,7 @@
    "born": 61,
    "died": 148,
    "place": "الكوفة ، واسط ، مكة",
-   "latin": "",
+   "latin": "Sulayman ibn Mihran al-A'mash",
    "opinions": [
     {
      "critic": "أبو القاسم الملاحي",
@@ -23655,7 +23655,7 @@
    "born": null,
    "died": 32,
    "place": "المدينة",
-   "latin": "",
+   "latin": "Abdullah ibn Mas'ud",
    "opinions": [
     {
      "critic": "أبو حاتم بن حبان البستي",
@@ -23692,7 +23692,7 @@
    "born": 1,
    "died": 82,
    "place": "الكوفة",
-   "latin": "",
+   "latin": "Shaqiq ibn Salamah (Abu Wa'il)",
    "opinions": [
     {
      "critic": "أبو حاتم الرازي",
@@ -25209,7 +25209,7 @@
    "born": 108,
    "died": 188,
    "place": "الكوفة ، الري",
-   "latin": "",
+   "latin": "Jarir ibn Abd al-Hamid",
    "opinions": [
     {
      "critic": "أبو أحمد الحاكم",
@@ -25320,7 +25320,7 @@
    "born": 125,
    "died": 197,
    "place": "مصر",
-   "latin": "",
+   "latin": "Abdullah ibn Wahb",
    "opinions": [
     {
      "critic": "أبو أحمد بن عدي الجرجاني",
@@ -26015,7 +26015,7 @@
    "born": 161,
    "died": 238,
    "place": "العراق ، الحجاز ، اليمن ، الشام ، نيسابور ، مرو",
-   "latin": "",
+   "latin": "Ishaq ibn Rahwayh",
    "opinions": [
     {
      "critic": "أبو حاتم الرازي",
@@ -26311,7 +26311,7 @@
    "born": null,
    "died": 193,
    "place": "البصرة",
-   "latin": "",
+   "latin": "Muhammad ibn Ja'far (Ghundar)",
    "opinions": [
     {
      "critic": "أبو بكر المستملي",
@@ -35253,7 +35253,7 @@
    "born": 166,
    "died": 243,
    "place": "مصر ، تجيب",
-   "latin": "",
+   "latin": "Harmalah ibn Yahya",
    "opinions": [
     {
      "critic": "أبو أحمد بن عدي الجرجاني",
