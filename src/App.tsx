@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import seedJson from "./data/seed.json";
 import { STRINGS } from "./i18n";
 import { opinionGloss, rankGloss } from "./gloss";
-import { checkHadith, influenceRelate, initRelate, relateCounts, type EnginePath } from "./relate";
+import { checkHadith, getEngineInfo, influenceRelate, initRelate, relateCounts, type EnginePath } from "./relate";
 import {
   checkChain,
   commonNarrators,
@@ -262,6 +262,9 @@ export default function App() {
               : engine === "memory"
                 ? t.engineReady
                 : t.engineFallback}
+          {new URLSearchParams(window.location.search).has("diag") && engine !== "loading"
+            ? ` [diag path=${getEngineInfo().path} seeded=${getEngineInfo().seeded} ms=${getEngineInfo().initMs} err=${getEngineInfo().error ?? "-"}]`
+            : ""}
         </span>
         <span><strong>{counts?.hadiths ?? seed.hadiths.length}</strong> {t.hadiths}</span>
         <span><strong>{counts?.narrators ?? seed.narrators.length}</strong> {t.narrators}</span>

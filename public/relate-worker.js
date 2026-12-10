@@ -2,7 +2,8 @@
 // inside a dedicated worker, so the engine lives here: the first visit
 // builds the graph into a persistent OPFS store, later visits reopen it.
 // A Meta node carries the seed version; when the data changes, the store
-// is reset and rebuilt instead of serving stale data.
+// is reset and rebuilt instead of serving stale data. Seeding posts
+// progress so the page can tell a slow first build from a dead worker.
 import init, { RelateDb } from "./relate/relate.js";
 
 let db = null;
@@ -17,55 +18,129 @@ function exec(q, p) {
   return rowsOf(db.execute(q, p ? JSON.stringify(p) : null));
 }
 
-function seedGraph(seed, version) {
-  for (const n of seed.narrators) {
-    db.execute(
-      `CREATE (:Narrator {id: $id, name: $name, rank: $rank, rotba: $rotba, born: $born, died: $died})`,
-      JSON.stringify({ ...n, rotba: n.rotba ?? -1, born: n.born ?? -9999, died: n.died ?? -9999 })
-    );
+function progress(stage) {
+  self.postMessage({ type: "progress", stage });
+}
+
+/** Create nodes in batches: one statement per 100 nodes keeps the OPFS
+ *  write count (and the first-visit wait) far below one-statement-per-row. */
+function createBatch(label, rows, fields) {
+  const BATCH = 100;
+  for (let i = 0; i < rows.length; i += BATCH) {
+    const slice = rows.slice(i, i + BATCH);
+    const params = {};
+    const patterns = slice.map((row, j) => {
+      const props = fields.map((f) => `${f}: $p${j}_${f}`).join(", ");
+      for (const f of fields) params[`p${j}_${f}`] = row[f];
+      return `(:${label} {${props}})`;
+    });
+    db.execute(`CREATE ${patterns.join(", ")}`, JSON.stringify(params));
   }
+}
+
+function seedGraph(seed, version) {
+  progress("seeding narrators");
+  createBatch(
+    "Narrator",
+    seed.narrators.map((n) => ({
+      id: n.id,
+      name: n.name,
+      rank: n.rank,
+      rotba: n.rotba ?? -1,
+      born: n.born ?? -9999,
+      died: n.died ?? -9999,
+    })),
+    ["id", "name", "rank", "rotba", "born", "died"]
+  );
+  progress("seeding hadiths");
+  createBatch(
+    "Hadith",
+    seed.hadiths.map((h) => ({
+      bhid: h.bhid,
+      book: h.book,
+      number: h.number,
+      grade: h.grade,
+      clusterId: h.clusterId,
+    })),
+    ["bhid", "book", "number", "grade", "clusterId"]
+  );
+  progress("seeding chains");
+  const chainRows = [];
+  const linkRows = [];
+  const narratedRows = [];
   const taught = new Set();
+  const taughtRows = [];
   for (const h of seed.hadiths) {
-    db.execute(
-      `CREATE (:Hadith {bhid: $bhid, book: $book, number: $number, grade: $grade, clusterId: $clusterId})`,
-      JSON.stringify(h)
-    );
     h.chains.forEach((chain, ci) => {
       const cid = `${h.bhid}#${ci}`;
-      db.execute(
-        `MATCH (h:Hadith {bhid: $bhid})
-         CREATE (h)-[:HAS_CHAIN]->(:Chain {id: $cid, bhid: $bhid, book: $book, grade: $grade, links: $links})`,
-        JSON.stringify({ bhid: h.bhid, cid, book: h.book, grade: h.grade, links: chain.length })
-      );
-      db.execute(
-        `MATCH (h:Hadith {bhid: $bhid}), (c:Narrator {id: $nid}) CREATE (h)-[:NARRATED_BY]->(c)`,
-        JSON.stringify({ bhid: h.bhid, nid: chain[0] })
-      );
-      chain.forEach((nid, pos) => {
-        db.execute(
-          `MATCH (c:Chain {id: $cid}), (n:Narrator {id: $nid}) CREATE (c)-[:LINK {pos: $pos}]->(n)`,
-          JSON.stringify({ cid, nid, pos })
-        );
-      });
+      chainRows.push({ id: cid, bhid: h.bhid, book: h.book, grade: h.grade, links: chain.length });
+      narratedRows.push({ bhid: h.bhid, nid: chain[0] });
+      chain.forEach((nid, pos) => linkRows.push({ cid, nid, pos }));
       for (let i = 0; i + 1 < chain.length; i++) {
         const key = `${chain[i]}>${chain[i + 1]}`;
         if (taught.has(key)) continue;
         taught.add(key);
-        db.execute(
-          `MATCH (a:Narrator {id: $a}), (b:Narrator {id: $b}) CREATE (a)-[:TAUGHT]->(b)`,
-          JSON.stringify({ a: chain[i], b: chain[i + 1] })
-        );
+        taughtRows.push({ a: chain[i], b: chain[i + 1] });
       }
     });
   }
+  createBatch("Chain", chainRows, ["id", "bhid", "book", "grade", "links"]);
+  progress("linking chains");
+  const BATCH = 100;
+  for (let i = 0; i < linkRows.length; i += BATCH) {
+    const slice = linkRows.slice(i, i + BATCH);
+    const params = {};
+    const parts = slice.map((r, j) => {
+      params[`c${j}`] = r.cid;
+      params[`n${j}`] = r.nid;
+      params[`p${j}`] = r.pos;
+      return `MATCH (c${j}:Chain {id: $c${j}}), (n${j}:Narrator {id: $n${j}}) CREATE (c${j})-[:LINK {pos: $p${j}}]->(n${j})`;
+    });
+    db.execute(parts.join(" "), JSON.stringify(params));
+    if (i % (BATCH * 20) === 0) progress(`linking chains ${i}/${linkRows.length}`);
+  }
+  progress("linking hadiths");
+  for (let i = 0; i < chainRows.length; i += BATCH) {
+    const slice = chainRows.slice(i, i + BATCH);
+    const params = {};
+    const parts = slice.map((r, j) => {
+      params[`b${j}`] = r.bhid;
+      params[`c${j}`] = r.id;
+      return `MATCH (h${j}:Hadith {bhid: $b${j}}), (c${j}:Chain {id: $c${j}}) CREATE (h${j})-[:HAS_CHAIN]->(c${j})`;
+    });
+    db.execute(parts.join(" "), JSON.stringify(params));
+  }
+  for (let i = 0; i < narratedRows.length; i += BATCH) {
+    const slice = narratedRows.slice(i, i + BATCH);
+    const params = {};
+    const parts = slice.map((r, j) => {
+      params[`b${j}`] = r.bhid;
+      params[`n${j}`] = r.nid;
+      return `MATCH (h${j}:Hadith {bhid: $b${j}}), (n${j}:Narrator {id: $n${j}}) CREATE (h${j})-[:NARRATED_BY]->(n${j})`;
+    });
+    db.execute(parts.join(" "), JSON.stringify(params));
+  }
+  for (let i = 0; i < taughtRows.length; i += BATCH) {
+    const slice = taughtRows.slice(i, i + BATCH);
+    const params = {};
+    const parts = slice.map((r, j) => {
+      params[`a${j}`] = r.a;
+      params[`b${j}`] = r.b;
+      return `MATCH (a${j}:Narrator {id: $a${j}}), (b${j}:Narrator {id: $b${j}}) CREATE (a${j})-[:TAUGHT]->(b${j})`;
+    });
+    db.execute(parts.join(" "), JSON.stringify(params));
+  }
   db.execute(`CREATE (:Meta {key: 'seedVersion', value: $v})`, JSON.stringify({ v: version }));
+  progress("seeded");
 }
 
 self.onmessage = async (e) => {
   const { id, type, payload } = e.data;
   try {
     if (type === "init") {
+      progress("loading engine");
       await init();
+      progress("opening store");
       db = await RelateDb.open("opfs://sanad");
       let stored = null;
       try {

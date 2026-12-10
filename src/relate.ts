@@ -12,6 +12,8 @@ export interface EngineInfo {
   /** True when this visit (re)built the graph instead of reopening it. */
   seeded: boolean;
   initMs: number;
+  /** Why the preferred path was not used, when it was not. */
+  error?: string;
 }
 
 let engineInfo: EngineInfo = { path: "fallback", seeded: false, initMs: 0 };
@@ -40,20 +42,27 @@ export function shouldReseed(storedVersion: string | null, currentVersion: strin
   return storedVersion !== currentVersion;
 }
 
+let lastProgressAt = 0;
+
 function rpc(type: string, payload: unknown, timeoutMs = 30000): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const id = ++rpcSeq;
-    const timer = setTimeout(() => {
-      rpcPending.delete(id);
-      reject(new Error("relate worker timeout"));
-    }, timeoutMs);
+    lastProgressAt = Date.now();
+    const timer = setInterval(() => {
+      // A slow first build keeps reporting progress; only silence fails.
+      if (Date.now() - lastProgressAt > timeoutMs) {
+        clearInterval(timer);
+        rpcPending.delete(id);
+        reject(new Error("relate worker timeout"));
+      }
+    }, 1000);
     rpcPending.set(id, {
       resolve: (v) => {
-        clearTimeout(timer);
+        clearInterval(timer);
         resolve(v);
       },
       reject: (e) => {
-        clearTimeout(timer);
+        clearInterval(timer);
         reject(e);
       },
     });
@@ -128,7 +137,16 @@ export async function initRelate(seed: Seed): Promise<EngineInfo> {
   try {
     const workerUrl = new URL(`${base}relate-worker.js`, document.baseURI).href;
     worker = new Worker(workerUrl, { type: "module" });
+    worker.onerror = (e: ErrorEvent) => {
+      const message = e.message || "relate worker failed to load";
+      for (const [, pending] of rpcPending) pending.reject(new Error(message));
+      rpcPending.clear();
+    };
     worker.onmessage = (e: MessageEvent) => {
+      if ((e.data as { type?: string }).type === "progress") {
+        lastProgressAt = Date.now();
+        return;
+      }
       const { id, ok, result, error } = e.data as { id: number; ok: boolean; result?: unknown; error?: string };
       const pending = rpcPending.get(id);
       if (!pending) return;
@@ -139,7 +157,8 @@ export async function initRelate(seed: Seed): Promise<EngineInfo> {
     const version = seedVersion(seed);
     const result = (await rpc("init", { seed, version }, 60000)) as { seeded: boolean };
     engineInfo = { path: "opfs", seeded: result.seeded, initMs: Math.round(performance.now() - t0) };
-  } catch {
+  } catch (err) {
+    const opfsError = err instanceof Error ? err.message : String(err);
     worker?.terminate();
     worker = null;
     try {
@@ -151,10 +170,15 @@ export async function initRelate(seed: Seed): Promise<EngineInfo> {
       await glue.default();
       memDb = new glue.RelateDb();
       seedMemoryGraph(seed);
-      engineInfo = { path: "memory", seeded: true, initMs: Math.round(performance.now() - t0) };
-    } catch {
+      engineInfo = { path: "memory", seeded: true, initMs: Math.round(performance.now() - t0), error: opfsError };
+    } catch (err2) {
       memDb = null;
-      engineInfo = { path: "fallback", seeded: false, initMs: Math.round(performance.now() - t0) };
+      engineInfo = {
+        path: "fallback",
+        seeded: false,
+        initMs: Math.round(performance.now() - t0),
+        error: `${opfsError} | ${err2 instanceof Error ? err2.message : String(err2)}`,
+      };
     }
   }
   (window as unknown as { __sanadEngine?: EngineInfo }).__sanadEngine = engineInfo;
