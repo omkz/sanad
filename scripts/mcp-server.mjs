@@ -14,14 +14,42 @@ import { z } from "zod";
 import {
   CYPHER,
   chainId,
+  checksumOk,
   differingWords,
   findForwardMatches,
+  manifestVersionOk,
   matchStrength,
   verdictFromParts,
 } from "../src/checks-core.mjs";
 
 const require = createRequire(import.meta.url);
 const { Database } = require("@relate/relate");
+
+// Data integrity: refuse to start unless the store and seed match the
+// build manifest (one version + SHA-256 per artifact). A mismatch
+// means the data files are stale or corrupted; rebuild with
+// `npm run data` instead of answering from mixed data.
+{
+  const { createHash } = await import("node:crypto");
+  const sha256 = (file) => createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+  let manifest;
+  try {
+    manifest = JSON.parse(fs.readFileSync("data/manifest.json", "utf8"));
+  } catch {
+    console.error("Sanad MCP: data/manifest.json is missing or unreadable. Run `npm run data` to rebuild the data artifacts.");
+    process.exit(1);
+  }
+  const seedHead = JSON.parse(fs.readFileSync("data/seed.json", "utf8"));
+  const { seedVersion } = await import("../src/checks-core.mjs");
+  if (!manifestVersionOk(manifest, seedHead.version) || seedVersion(seedHead) !== manifest.version) {
+    console.error(`Sanad MCP: data version mismatch (manifest ${manifest?.version ?? "none"}, seed ${seedHead.version ?? "none"}). Run \`npm run data\` to rebuild.`);
+    process.exit(1);
+  }
+  if (!checksumOk(manifest, "sanad.rl", sha256("data/sanad.rl"))) {
+    console.error("Sanad MCP: checksum mismatch for data/sanad.rl; the store does not match data/manifest.json. Run `npm run data` to rebuild.");
+    process.exit(1);
+  }
+}
 
 const db = Database.open("data/sanad.rl");
 const conn = db.connect();
