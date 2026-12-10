@@ -148,7 +148,25 @@ self.onmessage = async (e) => {
         clearInterval(heartbeat);
       }
       progress("opening store");
-      db = await RelateDb.open("opfs://sanad");
+      // Probe OPFS first: some browser environments expose the API but
+      // cannot give sync access handles, and the engine hangs or traps
+      // there. Failing fast here sends those browsers to the in-memory
+      // path in seconds instead of after a long timeout.
+      try {
+        const root = await navigator.storage.getDirectory();
+        const probe = await root.getFileHandle("sanad-probe", { create: true });
+        const handle = await probe.createSyncAccessHandle();
+        handle.close();
+        await root.removeEntry("sanad-probe");
+      } catch (probeErr) {
+        throw new Error(`OPFS unavailable in this browser: ${probeErr && probeErr.message}`);
+      }
+      const openHeartbeat = setInterval(() => progress("opening store"), 5000);
+      try {
+        db = await RelateDb.open("opfs://sanad");
+      } finally {
+        clearInterval(openHeartbeat);
+      }
       let stored = null;
       try {
         const r = exec(`MATCH (m:Meta {key: 'seedVersion'}) RETURN m.value AS v`);
