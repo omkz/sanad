@@ -469,7 +469,7 @@ export default function App() {
               </ul>
             </>
           ) : (
-            <p className="hint">{t.chainOf} →</p>
+            <p className="hint">{t.narratorHint}</p>
           )}
         </aside>
       </main>
