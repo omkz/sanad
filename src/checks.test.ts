@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildTextIndex,
   checkChain,
+  checksumOk,
   commonNarrators,
   differingWords,
   isImpossibleMeeting,
+  manifestVersionOk,
   matchStrength,
   narratorInfluence,
+  pasteIndexMatches,
+  searchIndexCandidates,
 } from "./checks";
 import type { Hadith, Narrator } from "./types";
 import { opinionGloss, rankGloss } from "./gloss";
@@ -179,5 +184,90 @@ describe("forward matching", () => {
     const hadiths = [h("a", "actions are but by intentions")];
     expect(findForwardMatches(hadiths, "promo diskon besar besaran hari ini saja")).toEqual([]);
     expect(findForwardMatches(hadiths, "hi")).toEqual([]);
+  });
+});
+
+describe("text index", () => {
+  const texts = [
+    h("a", "actions are but by intentions and every person shall have only that which he intended", "sesungguhnya amal itu tergantung niatnya"),
+    h("b", "the best among you are those who learn the quran and teach it", "sebaik baik kalian adalah yang mempelajari alquran"),
+    h("c", "purity is half of faith and alhamdulillah fills the scale", "kesucian adalah separuh iman"),
+    h("d", "by intentions a deed is judged and by its end", ""),
+  ];
+  const index = buildTextIndex(texts);
+  const bruteSearch = (needle: string) =>
+    new Set(
+      texts
+        .filter((t) => [t.english, t.indonesian, t.arabic].join(" ").toLowerCase().includes(needle))
+        .map((t) => t.bhid)
+    );
+
+  it("paste matching over the index is identical to the full-text scan", () => {
+    const pastes = [
+      "Rasulullah bersabda actions are but by intentions, share this!",
+      "purity is half of faith, pass it on to your family group",
+      "promo diskon besar besaran hari ini saja",
+      "hi",
+    ];
+    for (const paste of pastes) {
+      const viaIndex = pasteIndexMatches(index, paste, 5);
+      const viaScan = findForwardMatches(texts, paste, 5).map((m) => ({
+        bhid: m.hadith.bhid,
+        score: m.score,
+        matchedWords: m.matchedWords,
+      }));
+      expect(viaIndex).toEqual(viaScan);
+    }
+  });
+
+  it("search candidates reproduce substring search exactly", () => {
+    const needles = ["intentions", "by intentions", "inten", "alquran", "separuh iman", "of", "xyznotfound", "half of faith"];
+    for (const needle of needles) {
+      const { mode, bhids } = searchIndexCandidates(index, needle);
+      const expected = bruteSearch(needle);
+      if (mode === "exact") {
+        expect(new Set(bhids)).toEqual(expected);
+      } else {
+        // verify mode: candidates are a superset; phrase verification
+        // against the candidate texts yields exactly the brute result.
+        for (const bhid of expected) expect(bhids).toContain(bhid);
+        const verified = new Set(
+          texts
+            .filter((t) => bhids.includes(t.bhid))
+            .filter((t) => [t.english, t.indonesian, t.arabic].join(" ").toLowerCase().includes(needle))
+            .map((t) => t.bhid)
+        );
+        expect(verified).toEqual(expected);
+      }
+    }
+  });
+
+  it("a needle with no word tokens falls back instead of guessing", () => {
+    expect(searchIndexCandidates(index, "—").mode).toBe("fallback");
+  });
+});
+
+describe("data integrity manifest", () => {
+  // SHA-256 of "seed-bytes", "store-bytes", and the one-byte-tampered
+  // "seed-bytex", computed with node:crypto when this test was written.
+  const SEED_SHA = "86586b9a2c510b05bbdce9a49bdfc8a1255d4559eda0edc801be7d843a27fced";
+  const STORE_SHA = "c994833ef36d7d5310dd9866ad749998eaa9a1b8af78ba94b5fdadf48ac0d007";
+  const TAMPERED_SHA = "7ff789aa737c406ca80c59acf4d111043accd2c281f81f57b5170da4c18bce31";
+  const manifest = { version: "vtest123", files: { "seed.json": SEED_SHA, "sanad.rl": STORE_SHA } };
+
+  it("accepts the matching version and checksums", () => {
+    expect(manifestVersionOk(manifest, "vtest123")).toBe(true);
+    expect(checksumOk(manifest, "seed.json", SEED_SHA)).toBe(true);
+    expect(checksumOk(manifest, "sanad.rl", STORE_SHA)).toBe(true);
+  });
+
+  it("fails on a version mismatch", () => {
+    expect(manifestVersionOk(manifest, "vother")).toBe(false);
+    expect(manifestVersionOk(null, "vtest123")).toBe(false);
+  });
+
+  it("fails when a single byte changes", () => {
+    expect(checksumOk(manifest, "seed.json", TAMPERED_SHA)).toBe(false);
+    expect(checksumOk(manifest, "missing.json", SEED_SHA)).toBe(false);
   });
 });
