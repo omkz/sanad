@@ -126,11 +126,11 @@ async function tryLoad(bhid, book) {
   }
 }
 // Sahih al-Bukhari (book 146) 1..100, Sahih Muslim (book 158) 1..100 (some numbers absent)
-for (let n = 1; n <= 100; n++) await tryLoad(`146_${n}`, "Sahih al-Bukhari");
-for (let n = 1; n <= 100; n++) await tryLoad(`158_${n}`, "Sahih Muslim");
+for (let n = 1; n <= 300; n++) await tryLoad(`146_${n}`, "Sahih al-Bukhari");
+for (let n = 1; n <= 300; n++) await tryLoad(`158_${n}`, "Sahih Muslim");
 // Weak (hokm 2) and fabricated (hokm 5) examples from the wider corpus
 for (const grade of [5, 2]) {
-  const list = rows(await getJson(`${API}/hadith?hokm=${grade}&limit=8`));
+  const list = rows(await getJson(`${API}/hadith?hokm=${grade}&limit=20`));
   for (const h of list) {
     const b = one(await getJson(`${API}/books/${h.book_id}`));
     await tryLoad(h.bhid, b.name || `Book ${h.book_id}`);
