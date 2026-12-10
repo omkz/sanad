@@ -8,6 +8,7 @@ import {
   narratorInfluence,
 } from "./checks";
 import type { Hadith, Narrator } from "./types";
+import { opinionGloss, rankGloss } from "./gloss";
 
 const n = (id: number, rotba: number, born: number | null, died: number | null): Narrator => ({
   id,
@@ -88,6 +89,15 @@ describe("chain checks", () => {
     expect(inf.routesThrough).toBe(2);
     expect(inf.routesSurviving).toBe(1);
     expect(inf.corpusRoutes).toBe(2);
+  });
+
+  it("glosses Arabic verdict terms in English and Indonesian", () => {
+    expect(rankGloss("ثقة", "en")).toBe("trustworthy");
+    expect(rankGloss("ثقة", "id")).toBe("terpercaya");
+    expect(rankGloss("صدوق حسن الحديث", "en")).toBe("truthful, good in hadith");
+    expect(rankGloss("", "en")).toBeNull();
+    expect(opinionGloss("قال أبو حاتم: ضعيف الحديث", "en")).toBe("weak in hadith");
+    expect(opinionGloss("some unmatched words", "en")).toBeNull();
   });
 
   it("finds common narrators between two chains", () => {

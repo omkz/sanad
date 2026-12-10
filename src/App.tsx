@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import seedJson from "./data/seed.json";
 import { STRINGS } from "./i18n";
+import { opinionGloss, rankGloss } from "./gloss";
 import { checkHadith, initRelate, relateCounts } from "./relate";
 import {
   commonNarrators,
@@ -67,7 +68,8 @@ function ChainView({
               <span className="narrator-name" dir="auto">{displayName(n, lang)}</span>
               {lang === "en" && n.latin && <span className="narrator-arabic" dir="auto">{n.shortName || n.name}</span>}
               <span className="narrator-meta">
-                {n.rank} · {n.born ?? "?"}–{n.died ?? "?"} H
+                {n.rank}
+                {rankGloss(n.rank, lang) ? ` (${rankGloss(n.rank, lang)})` : ""} · {n.born ?? "?"}–{n.died ?? "?"} H
               </span>
             </button>
           </li>
@@ -320,7 +322,10 @@ export default function App() {
                     <div key={i} className={`verdict ${c.verdict}`}>
                       <strong>{c.verdict === "intact" ? t.intact : c.verdict === "weak" ? t.weak : t.broken}</strong>
                       {c.weakest && (
-                        <span> · {t.weakest}: {displayName(c.weakest, lang)} ({c.weakest.rank})</span>
+                        <span>
+                          {" "}· {t.weakest}: {displayName(c.weakest, lang)} ({c.weakest.rank}
+                          {rankGloss(c.weakest.rank, lang) ? ` — ${rankGloss(c.weakest.rank, lang)}` : ""})
+                        </span>
                       )}
                       {c.impossible.map((x, j) => (
                         <span key={j}> · {t.impossible}: {displayName(x.student, lang)} {t.bornAfter} ({displayName(x.teacher, lang)}, {t.died} {x.teacher.died} H)</span>
@@ -415,7 +420,10 @@ export default function App() {
             <>
               <h3 dir="auto">{displayName(narrator, lang)}</h3>
               {lang === "en" && narrator.latin && <p dir="auto">{narrator.name}</p>}
-              <p>{narrator.rank}</p>
+              <p>
+                {narrator.rank}
+                {rankGloss(narrator.rank, lang) ? ` (${rankGloss(narrator.rank, lang)})` : ""}
+              </p>
               <p>{t.born}: {narrator.born ?? t.unknown} H · {t.died}: {narrator.died ?? t.unknown} H</p>
               {narrator.place && <p>{narrator.place}</p>}
               <p>
@@ -443,6 +451,9 @@ export default function App() {
                     {narrator.opinions.map((o, i) => (
                       <li key={i}>
                         <span dir="auto">“{o.opinion}”</span>
+                        {opinionGloss(o.opinion, lang) && (
+                          <span className="opinion-gloss"> ({opinionGloss(o.opinion, lang)})</span>
+                        )}
                         {o.critic && <span className="critic"> — {o.critic}</span>}
                       </li>
                     ))}
