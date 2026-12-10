@@ -9,7 +9,9 @@ export interface Narrator {
   shortName: string;
   latin?: string;
   rank: string;
-  rotba: number;
+  /** Critics' rank scale (1 = strongest). Null when the source gives no rank:
+   *  an ungraded narrator is never counted as trustworthy. */
+  rotba: number | null;
   born: number | null;
   died: number | null;
   place: string;
@@ -42,6 +44,9 @@ export interface ChainReport {
   pathVerified: boolean;
   weakest: Narrator | null;
   weakNarrators: Narrator[];
+  /** Narrators the source leaves ungraded (no rank). They are not weak,
+   *  but they are not verified either; the UI says so plainly. */
+  ungraded: Narrator[];
   impossible: { teacher: Narrator; student: Narrator }[];
   /** Source data marks this chain with an explicit break (Jawami marker 30000). */
   hasBreakMarker: boolean;

@@ -1,99 +1,88 @@
 // Browser-engine verification without a browser: run the same WASM engine
-// the web app ships, seed it with the real graph, and run the app's checks.
+// the web app ships, build the same Chain graph, and run the app's shared
+// Cypher checks (src/checks-core.mjs) against it.
 import fs from "node:fs";
 import { initSync, RelateDb } from "@relate/relate-wasm";
+import { CYPHER, chainId, narratorInfluence } from "../src/checks-core.mjs";
 
 initSync({ module: fs.readFileSync("node_modules/@relate/relate-wasm/relate_bg.wasm") });
 const db = new RelateDb();
 const seed = JSON.parse(fs.readFileSync("data/seed.json", "utf8"));
 const rows = (t) => JSON.parse(t).rows ?? [];
+const q = (s, p) => rows(db.execute(s, p ? JSON.stringify(p) : null));
 
 for (const n of seed.narrators) {
   db.execute(
     `CREATE (:Narrator {id: $id, name: $name, rank: $rank, rotba: $rotba, born: $born, died: $died})`,
-    JSON.stringify({ ...n, born: n.born ?? -9999, died: n.died ?? -9999 })
+    JSON.stringify({ ...n, rotba: n.rotba ?? -1, born: n.born ?? -9999, died: n.died ?? -9999 })
   );
 }
-const taught = new Set();
 for (const h of seed.hadiths) {
   db.execute(
     `CREATE (:Hadith {bhid: $bhid, book: $book, number: $number, grade: $grade, clusterId: $clusterId})`,
     JSON.stringify(h)
   );
-  for (const chain of h.chains) {
+  h.chains.forEach((chain, ci) => {
+    const cid = chainId(h.bhid, ci);
     db.execute(
-      `MATCH (h:Hadith {bhid: $bhid}), (c:Narrator {id: $cid}) CREATE (h)-[:NARRATED_BY]->(c)`,
-      JSON.stringify({ bhid: h.bhid, cid: chain[0] })
+      `MATCH (h:Hadith {bhid: $bhid})
+       CREATE (h)-[:HAS_CHAIN]->(:Chain {id: $cid, bhid: $bhid, book: $book, grade: $grade, links: $links})`,
+      JSON.stringify({ bhid: h.bhid, cid, book: h.book, grade: h.grade, links: chain.length })
     );
-    for (let i = 0; i + 1 < chain.length; i++) {
-      const key = `${chain[i]}>${chain[i + 1]}`;
-      if (taught.has(key)) continue;
-      taught.add(key);
+    chain.forEach((nid, pos) => {
       db.execute(
-        `MATCH (a:Narrator {id: $a}), (b:Narrator {id: $b}) CREATE (a)-[:TAUGHT]->(b)`,
-        JSON.stringify({ a: chain[i], b: chain[i + 1] })
+        `MATCH (c:Chain {id: $cid}), (n:Narrator {id: $nid}) CREATE (c)-[:LINK {pos: $pos}]->(n)`,
+        JSON.stringify({ cid, nid, pos })
       );
-    }
-  }
+    });
+  });
 }
 
 const counts = {
-  hadiths: rows(db.execute(`MATCH (h:Hadith) RETURN count(h) AS n`, null))[0].n,
-  narrators: rows(db.execute(`MATCH (n:Narrator) RETURN count(n) AS n`, null))[0].n,
-  edges: rows(db.execute(`MATCH ()-[r:TAUGHT]->() RETURN count(r) AS n`, null))[0].n,
+  hadiths: q(`MATCH (h:Hadith) RETURN count(h) AS n`)[0].n,
+  narrators: q(`MATCH (n:Narrator) RETURN count(n) AS n`)[0].n,
+  chains: q(`MATCH (c:Chain) RETURN count(c) AS n`)[0].n,
+  links: q(`MATCH ()-[r:LINK]->() RETURN count(r) AS n`)[0].n,
 };
 console.log("counts:", counts);
 
 const b1 = seed.hadiths[0];
-const chain = b1.chains[0];
-const linksOk = chain.slice(0, -1).every((id, i) => {
-  const p = rows(
-    db.execute(
-      `MATCH (a:Narrator {id: $a})-[:TAUGHT]->(b:Narrator {id: $b}) RETURN count(*) AS n`,
-      JSON.stringify({ a: id, b: chain[i + 1] })
-    )
-  );
-  return Number(p[0]?.n ?? 0) > 0;
-});
-console.log("Bukhari 1 every chain link present in graph:", linksOk);
+const cid = chainId(b1.bhid, 0);
+const linkCount = q(CYPHER.chainLinkCount, { cid })[0]?.n;
+console.log("Bukhari 1 chain links in graph:", linkCount, "of", b1.chains[0].length);
 
-const weakest = rows(
-  db.execute(
-    `MATCH (n:Narrator) WHERE n.id IN $ids RETURN n.name AS name, n.rotba AS rotba ORDER BY n.rotba DESC LIMIT 1`,
-    JSON.stringify({ ids: chain })
-  )
-);
-console.log("Bukhari 1 weakest:", weakest[0]);
+const weakest = q(CYPHER.chainWeakest, { cid })[0];
+console.log("Bukhari 1 weakest (rotba):", weakest);
 
-const imp = rows(
-  db.execute(
-    `MATCH (t:Narrator)-[:TAUGHT]->(s:Narrator)
-     WHERE t.died <> -9999 AND s.born <> -9999 AND s.born > t.died
-     RETURN t.name AS teacher, s.name AS student`,
-    null
-  )
-);
-console.log("impossible meetings in whole graph:", imp.length);
+const imp = q(CYPHER.chainImpossibleAdjacent, { cid });
+console.log("Bukhari 1 adjacent impossible meetings:", imp.length);
 
-const sib = rows(
-  db.execute(`MATCH (h:Hadith {clusterId: $c}) RETURN count(h) AS n`, JSON.stringify({ c: b1.clusterId }))
-);
-console.log("Bukhari 1 cluster siblings:", sib[0]?.n);
+const ungraded = q(CYPHER.chainUngraded, { cid });
+console.log("Bukhari 1 ungraded narrators:", ungraded.length);
+
+// Graph influence must equal the seed computation, narrator by narrator spot check.
+const yahya = 8272;
+const gTotal = q(CYPHER.influenceTotal, { c: b1.clusterId })[0]?.n;
+const gThrough = q(CYPHER.influenceThrough, { c: b1.clusterId, id: yahya })[0]?.n;
+const sInf = narratorInfluence(seed.hadiths, b1.clusterId, yahya);
+console.log("influence graph vs seed:", { gTotal, gThrough }, sInf);
 
 const weakHadith = seed.hadiths.find((h) => h.grade === 5);
+let weakOk = true;
 if (weakHadith) {
-  const w = rows(
-    db.execute(
-      `MATCH (n:Narrator) WHERE n.id IN $ids AND n.rotba >= 6 RETURN n.name AS name, n.rank AS rank`,
-      JSON.stringify({ ids: weakHadith.chains.flat() })
-    )
-  );
-  console.log("fabricated example", weakHadith.bhid, "weak narrators:", w.length, w[0]?.rank ?? "");
+  const w = q(CYPHER.chainWeak, { cid: chainId(weakHadith.bhid, 0) });
+  console.log("fabricated example", weakHadith.bhid, "weak narrators:", w.length);
+  weakOk = w.length > 0;
 }
 
 const ok =
   counts.hadiths === seed.hadiths.length &&
   counts.narrators === seed.narrators.length &&
-  linksOk;
+  counts.chains === seed.hadiths.reduce((a, h) => a + h.chains.length, 0) &&
+  linkCount === b1.chains[0].length &&
+  imp.length === 0 &&
+  gTotal === sInf.routesTotal &&
+  gThrough === sInf.routesThrough &&
+  weakOk;
 console.log(ok ? "WASM APP VERIFY PASS" : "WASM APP VERIFY FAIL");
 process.exit(ok ? 0 : 1);

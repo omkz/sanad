@@ -10,7 +10,7 @@ import {
 import type { Hadith, Narrator } from "./types";
 import { opinionGloss, rankGloss } from "./gloss";
 
-const n = (id: number, rotba: number, born: number | null, died: number | null): Narrator => ({
+const n = (id: number, rotba: number | null, born: number | null, died: number | null): Narrator => ({
   id,
   name: `N${id}`,
   shortName: `N${id}`,
@@ -98,6 +98,33 @@ describe("chain checks", () => {
     expect(rankGloss("", "en")).toBeNull();
     expect(opinionGloss("قال أبو حاتم: ضعيف الحديث", "en")).toBe("weak in hadith");
     expect(opinionGloss("some unmatched words", "en")).toBeNull();
+  });
+
+  it("judges meetings only between neighbours in the chain (P0-3 regression)", () => {
+    // A (died 100) and C (born 150) could never have met, but they are not
+    // neighbours in this chain: B sits between them and overlaps both.
+    // A whole-member-set check would false-positive on A->C.
+    const byId = new Map([
+      [1, n(1, 2, 10, 100)],
+      [2, n(2, 2, 60, 170)],
+      [3, n(3, 2, 150, 220)],
+    ]);
+    const r = checkChain([1, 2, 3], byId);
+    expect(r.impossible).toEqual([]);
+    expect(r.verdict).toBe("intact");
+  });
+
+  it("never counts an ungraded narrator as trustworthy (P1-6 regression)", () => {
+    const byId = new Map([
+      [1, n(1, 2, 10, 100)],
+      [2, n(2, null, 60, 170)],
+      [3, n(3, 3, 150, 220)],
+    ]);
+    const r = checkChain([1, 2, 3], byId);
+    expect(r.ungraded.map((x) => x.id)).toEqual([2]);
+    expect(r.weakNarrators).toEqual([]);
+    expect(r.weakest?.id).toBe(3);
+    expect(r.verdict).toBe("intact");
   });
 
   it("finds common narrators between two chains", () => {

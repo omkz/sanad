@@ -1,5 +1,5 @@
-import type { HadithReport, Seed } from "./types";
-import { checkChain } from "./checks";
+import type { ChainReport, HadithReport, Seed } from "./types";
+import { CYPHER, chainId, checkChain, verdictFromParts } from "./checks-core.mjs";
 
 interface RelateDbLike {
   execute: (statement: string, params: string | null) => string;
@@ -14,7 +14,18 @@ function rowsOf(text: string): Record<string, unknown>[] {
   return env.rows ?? [];
 }
 
-/** Load the Relate WASM engine from static files and seed it with our graph. */
+function q(statement: string, params: Record<string, unknown>): Record<string, unknown>[] {
+  return rowsOf(db!.execute(statement, JSON.stringify(params)));
+}
+
+/** Load the Relate WASM engine and build the graph in it.
+ *
+ *  Store loading, honestly: the WASM package offers an in-memory database
+ *  (`new RelateDb()`) and OPFS databases opened inside a dedicated worker
+ *  (`RelateDb.open("opfs://…")`). It has no API to load a .rl file's bytes
+ *  on the page thread, so the browser builds the same graph from the seed
+ *  at startup. The persistent store data/sanad.rl is the identical graph
+ *  for inspection and for the MCP server, which opens it directly. */
 export async function initRelate(seed: Seed): Promise<boolean> {
   try {
     const base = import.meta.env.BASE_URL || "./";
@@ -30,7 +41,7 @@ export async function initRelate(seed: Seed): Promise<boolean> {
     for (const n of seed.narrators) {
       db.execute(
         `CREATE (:Narrator {id: $id, name: $name, rank: $rank, rotba: $rotba, born: $born, died: $died})`,
-        JSON.stringify({ ...n, born: n.born ?? -9999, died: n.died ?? -9999 })
+        JSON.stringify({ ...n, rotba: n.rotba ?? -1, born: n.born ?? -9999, died: n.died ?? -9999 })
       );
     }
     const taught = new Set<string>();
@@ -39,21 +50,33 @@ export async function initRelate(seed: Seed): Promise<boolean> {
         `CREATE (:Hadith {bhid: $bhid, book: $book, number: $number, grade: $grade, clusterId: $clusterId})`,
         JSON.stringify(h)
       );
-      for (const chain of h.chains) {
-        db.execute(
-          `MATCH (h:Hadith {bhid: $bhid}), (c:Narrator {id: $cid}) CREATE (h)-[:NARRATED_BY]->(c)`,
-          JSON.stringify({ bhid: h.bhid, cid: chain[0] })
+      h.chains.forEach((chain, ci) => {
+        const cid = chainId(h.bhid, ci);
+        db!.execute(
+          `MATCH (h:Hadith {bhid: $bhid})
+           CREATE (h)-[:HAS_CHAIN]->(:Chain {id: $cid, bhid: $bhid, book: $book, grade: $grade, links: $links})`,
+          JSON.stringify({ bhid: h.bhid, cid, book: h.book, grade: h.grade, links: chain.length })
         );
+        db!.execute(
+          `MATCH (h:Hadith {bhid: $bhid}), (c:Narrator {id: $nid}) CREATE (h)-[:NARRATED_BY]->(c)`,
+          JSON.stringify({ bhid: h.bhid, nid: chain[0] })
+        );
+        chain.forEach((nid, pos) => {
+          db!.execute(
+            `MATCH (c:Chain {id: $cid}), (n:Narrator {id: $nid}) CREATE (c)-[:LINK {pos: $pos}]->(n)`,
+            JSON.stringify({ cid, nid, pos })
+          );
+        });
         for (let i = 0; i + 1 < chain.length; i++) {
           const key = `${chain[i]}>${chain[i + 1]}`;
           if (taught.has(key)) continue;
           taught.add(key);
-          db.execute(
+          db!.execute(
             `MATCH (a:Narrator {id: $a}), (b:Narrator {id: $b}) CREATE (a)-[:TAUGHT]->(b)`,
             JSON.stringify({ a: chain[i], b: chain[i + 1] })
           );
         }
-      }
+      });
     }
     engineReady = true;
     return true;
@@ -69,7 +92,7 @@ export function relateCounts(): { hadiths: number; narrators: number; edges: num
   try {
     const h = rowsOf(db.execute(`MATCH (h:Hadith) RETURN count(h) AS n`, null));
     const n = rowsOf(db.execute(`MATCH (n:Narrator) RETURN count(n) AS n`, null));
-    const e = rowsOf(db.execute(`MATCH ()-[r:TAUGHT]->() RETURN count(r) AS n`, null));
+    const e = rowsOf(db.execute(`MATCH ()-[r:LINK]->() RETURN count(r) AS n`, null));
     return {
       hadiths: Number(h[0]?.n ?? 0),
       narrators: Number(n[0]?.n ?? 0),
@@ -80,8 +103,28 @@ export function relateCounts(): { hadiths: number; narrators: number; edges: num
   }
 }
 
-/** Run the chain checks. With the engine up, the verdicts come from Cypher
- *  traversals over the graph; otherwise the same logic runs on the seed. */
+/** Route influence from the graph: how many recorded Chain routes in this
+ *  hadith's family pass through the narrator. Null when the engine is down
+ *  (the caller falls back to the identical seed computation). */
+export function influenceRelate(
+  clusterId: string,
+  narratorId: number
+): { routesTotal: number; routesThrough: number; routesSurviving: number; corpusRoutes: number } | null {
+  if (!db || !engineReady) return null;
+  try {
+    const total = Number(q(CYPHER.influenceTotal, { c: clusterId })[0]?.n ?? 0);
+    const through = Number(q(CYPHER.influenceThrough, { c: clusterId, id: narratorId })[0]?.n ?? 0);
+    const corpus = Number(q(CYPHER.influenceCorpus, { id: narratorId })[0]?.n ?? 0);
+    return { routesTotal: total, routesThrough: through, routesSurviving: total - through, corpusRoutes: corpus };
+  } catch {
+    return null;
+  }
+}
+
+/** Run the chain checks. With the engine up, every part of the verdict
+ *  comes from Cypher over that chain's own LINKs (adjacent positions
+ *  only); otherwise the shared seed logic in checks-core runs. Both paths
+ *  assemble the verdict with the same verdictFromParts. */
 export function checkHadith(seed: Seed, bhid: string): HadithReport {
   const byId = new Map(seed.narrators.map((n) => [n.id, n]));
   const hadith = seed.hadiths.find((h) => h.bhid === bhid);
@@ -90,36 +133,43 @@ export function checkHadith(seed: Seed, bhid: string): HadithReport {
 
   if (db && engineReady) {
     try {
-      const chains = hadith.chains.map((chain) => {
-        const report = checkChain(chain, byId);
-        // Verify every link of this exact chain exists in the graph.
-        report.pathVerified = chain.slice(0, -1).every((id, i) => {
-          const p = rowsOf(
-            db!.execute(
-              `MATCH (a:Narrator {id: $a})-[:TAUGHT]->(b:Narrator {id: $b}) RETURN count(*) AS n`,
-              JSON.stringify({ a: id, b: chain[i + 1] })
-            )
-          );
-          return Number(p[0]?.n ?? 0) > 0;
-        });
-        // Impossible meetings straight from the graph.
-        const imp = rowsOf(
-          db!.execute(
-            `MATCH (t:Narrator)-[:TAUGHT]->(s:Narrator)
-             WHERE t.id IN $ids AND s.id IN $ids AND t.died <> -9999 AND s.born <> -9999 AND s.born > t.died
-             RETURN t.id AS teacher, s.id AS student`,
-            JSON.stringify({ ids: chain })
-          )
-        );
-        report.impossible = imp
+      const chains: ChainReport[] = hadith.chains.map((chain, ci) => {
+        const cid = chainId(bhid, ci);
+        const linkCount = Number(q(CYPHER.chainLinkCount, { cid })[0]?.n ?? 0);
+        const weakestRow = q(CYPHER.chainWeakest, { cid })[0];
+        const weakIds = q(CYPHER.chainWeak, { cid }).map((r) => Number(r.id));
+        const ungradedIds = q(CYPHER.chainUngraded, { cid }).map((r) => Number(r.id));
+        const impossible = q(CYPHER.chainImpossibleAdjacent, { cid })
           .map((r) => ({ teacher: byId.get(Number(r.teacher))!, student: byId.get(Number(r.student))! }))
           .filter((x) => x.teacher && x.student);
-        if (report.impossible.length > 0) report.verdict = "broken";
-        return report;
+        const tightMeetings = q(CYPHER.chainTightAdjacent, { cid })
+          .map((r) => ({
+            teacher: byId.get(Number(r.teacher))!,
+            student: byId.get(Number(r.student))!,
+            age: Number(r.age),
+          }))
+          .filter((x) => x.teacher && x.student);
+        const hasBreakMarker = chain.includes(30000);
+        const hasSuspension = chain.includes(30001);
+        return {
+          chain,
+          pathVerified: linkCount === chain.length,
+          weakest: weakestRow ? byId.get(Number(weakestRow.id)) ?? null : null,
+          weakNarrators: weakIds.map((id) => byId.get(id)!).filter(Boolean),
+          ungraded: ungradedIds.map((id) => byId.get(id)!).filter(Boolean),
+          impossible,
+          hasBreakMarker,
+          hasSuspension,
+          tightMeetings,
+          verdict: verdictFromParts({
+            hasBreakMarker,
+            hasSuspension,
+            weakCount: weakIds.length,
+            impossibleCount: impossible.length,
+          }),
+        };
       });
-      const sib = rowsOf(
-        db.execute(`MATCH (h:Hadith {clusterId: $c}) RETURN count(h) AS n`, JSON.stringify({ c: hadith.clusterId }))
-      );
+      const sib = q(CYPHER.clusterCount, { c: hadith.clusterId });
       return {
         chains,
         corroborating: hadith.chains.length,
