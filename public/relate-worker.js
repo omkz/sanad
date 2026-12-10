@@ -175,7 +175,10 @@ self.onmessage = async (e) => {
         self.postMessage({ id, ok: true, result: { path: "opfs", needsSeed: true, storedVersion: stored } });
       }
     } else if (type === "seed") {
-      if (payload.reset) db.reset();
+      // Always start from an empty store: a previous visit may have
+      // died mid-seed and left partial data behind, and seeding on top
+      // of it would duplicate every node.
+      db.reset();
       seedGraph(payload.seed, payload.version);
       self.postMessage({ id, ok: true, result: { path: "opfs", seeded: true } });
     } else if (type === "exec") {

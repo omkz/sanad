@@ -187,7 +187,7 @@ function seedMemoryGraph(seed: Seed) {
 export async function initRelate(): Promise<EngineInfo> {
   const t0 = performance.now();
   try {
-    const workerUrl = new URL(`${base}relate-worker.js?v=w6-${SEED_VERSION}`, document.baseURI).href;
+    const workerUrl = new URL(`${base}relate-worker.js?v=w7-${SEED_VERSION}`, document.baseURI).href;
     const preflight = await fetch(workerUrl, { method: "GET" }).catch(() => null);
     if (!preflight || !preflight.ok) {
       throw new Error(`worker script fetch failed: ${preflight ? preflight.status : "network"}`);
@@ -212,14 +212,18 @@ export async function initRelate(): Promise<EngineInfo> {
       if (ok) pending.resolve(result);
       else pending.reject(new Error(error || "relate worker error"));
     };
-    const opened = (await rpc("init", { version: SEED_VERSION })) as {
+    // The schema suffix forces one clean reseed for stores built by
+    // earlier builds, whose version marker alone cannot prove the
+    // store's contents are unduplicated.
+    const storeVersion = `${SEED_VERSION}:s2`;
+    const opened = (await rpc("init", { version: storeVersion })) as {
       seeded?: boolean;
       needsSeed?: boolean;
       storedVersion?: string | null;
     };
     if (opened.needsSeed) {
       const seed = await fetchSeed();
-      await rpc("seed", { seed, version: SEED_VERSION, reset: opened.storedVersion != null });
+      await rpc("seed", { seed, version: storeVersion, reset: true });
       engineInfo = { path: "opfs", seeded: true, seedDownloaded: true, initMs: Math.round(performance.now() - t0) };
     } else {
       engineInfo = { path: "opfs", seeded: false, seedDownloaded: false, initMs: Math.round(performance.now() - t0) };
