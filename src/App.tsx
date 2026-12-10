@@ -4,6 +4,7 @@ import { STRINGS } from "./i18n";
 import { opinionGloss, rankGloss } from "./gloss";
 import { checkHadith, influenceRelate, initRelate, relateCounts } from "./relate";
 import {
+  checkChain,
   commonNarrators,
   differingWords,
   findForwardMatches,
@@ -184,11 +185,7 @@ export default function App() {
 
   const cleanCount = useMemo(
     () =>
-      seed.hadiths.filter((h) =>
-        h.chains.some(
-          (c) => !c.includes(30000) && c.every((id) => (byId.get(id)?.rotba ?? 99) < 6)
-        )
-      ).length,
+      seed.hadiths.filter((h) => h.chains.some((c) => checkChain(c, byId).verdict === "intact")).length,
     []
   );
 
@@ -356,7 +353,7 @@ export default function App() {
                     </div>
                   ))}
                   <p className="report-meta">
-                    {report.corroborating} {report.corroborating === 1 ? t.corroboratingOne : t.corroborating} · {report.clusterSiblings} {t.siblings}
+                    {report.corroborating} {report.corroborating === 1 ? t.corroboratingOne : t.corroborating} · {report.clusterSiblings} {report.clusterSiblings === 1 ? t.siblingsOne : t.siblings}
                   </p>
                   <p className="report-note">{t.chainVsAuthenticity}</p>
                   <p className="report-sources">

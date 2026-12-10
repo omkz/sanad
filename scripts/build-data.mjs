@@ -248,22 +248,16 @@ fs.mkdirSync(path.resolve("public/data"), { recursive: true });
 fs.copyFileSync(storePath, path.resolve("public/data/sanad.rl"));
 
 // Plain report: what loaded, and what the checks find in real data.
+// Counts use the same shared verdict logic as the app, so the report,
+// the UI, and the README can never disagree.
+const { checkChain } = await import("../src/checks-core.mjs");
 const byId = new Map(seed.narrators.map((n) => [n.id, n]));
 let intact = 0, withWeak = 0, impossible = 0;
 for (const h of hadiths) {
-  let ok = true, weak = false;
-  for (const chain of h.chains) {
-    for (let i = 0; i < chain.length; i++) {
-      const n = byId.get(chain[i]);
-      if (n.rotba >= 6) weak = true;
-      if (i + 1 < chain.length) {
-        const s = byId.get(chain[i + 1]);
-        if (n.died != null && s.born != null && s.born > n.died) { impossible++; ok = false; }
-      }
-    }
-  }
-  if (ok && !weak) intact++;
-  if (weak) withWeak++;
+  const reports = h.chains.map((c) => checkChain(c, byId));
+  if (reports.some((r) => r.verdict === "intact")) intact++;
+  if (reports.some((r) => r.weakNarrators.length > 0)) withWeak++;
+  impossible += reports.reduce((a, r) => a + r.impossible.length, 0);
 }
 console.log("=== Sanad data report ===");
 console.log("hadiths:", hadiths.length);

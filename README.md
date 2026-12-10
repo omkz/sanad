@@ -86,7 +86,7 @@ verdict.
 
 639 hadiths (Sahih al-Bukhari and Sahih Muslim 1–300, weak and
 fabricated examples, and every narration sharing Bukhari 1's cluster),
-972 narrators, 1,206 chains. 588 hadiths have at least one clean chain;
+972 narrators, 1,206 chains. 587 hadiths have at least one clean chain;
 51 touch a narrator the critics graded weak. 968 of the 972 narrators
 carry recorded critics' verdicts.
 
