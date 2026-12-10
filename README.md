@@ -60,7 +60,7 @@ teacher/student listings; verdicts never read them.
 The MCP server opens `data/sanad.rl` directly. The browser demo keeps
 its own persistent store: on the first visit it builds the graph into
 an OPFS database inside a worker, and later visits reopen that store
-instead of rebuilding (about 0.7s instead of 14s in our test). A
+instead of rebuilding (about 0.7s instead of 3s in our test). A
 seed-version marker inside the store forces a rebuild when the data
 changes, so nobody is stuck with stale data. We tried importing the
 .rl file's bytes into OPFS directly; the WASM package has no import
@@ -68,15 +68,23 @@ API, and its OPFS layout (a catalog plus WAL slots) is a different
 container from the single-file store, so the browser store is seeded
 from the same data `data/sanad.rl` was built from (`npm run data`
 writes both). Browsers without OPFS support build the graph in memory
-for that visit, and the status line says which path is active. Either
-way, the checks are the same Cypher, from one shared
-module (`src/checks-core.mjs`): every link of the chain verified, the
-weakest narrator ranked, impossible meetings flagged between
-neighbouring links only, ungraded narrators reported as ungraded
-(never silently counted as trustworthy), and route influence counted
-over recorded chains. Paste matching is the one non-graph piece: word
-overlap over the texts locates candidate hadiths, and the graph does
-the judging.
+for that visit, and the status line says which path is active.
+
+The app does not bundle the dataset. The JavaScript bundle is about
+265 KB; the seed data ships as static files the browser fetches only
+when needed. On a repeat visit with a current OPFS store, the seed is
+never downloaded at all — the page asks the store for everything
+structural: the hadith list, the counts, each hadith's chains, the
+narrator panel (biography, critics' verdicts, teachers and students
+from `TAUGHT`, hadiths from `LINK`), route influence, and every chain
+verdict, all as Cypher from one shared module (`src/checks-core.mjs`).
+Hadith texts are documents, not graph data: opening a hadith fetches
+one small JSON file for its cluster (Arabic plus translations), and
+paste matching and text search fetch a text index the first time they
+are used. Paste matching itself is word overlap over those texts; it
+locates candidates, and the graph does the judging. The seed file is
+downloaded only to build the store on a first visit (or by the
+no-engine fallback, which runs the same shared verdict logic over it).
 
 `scripts/mcp-server.mjs` exposes the same checks to AI agents over MCP
 (`check_hadith`, `narrator_profile`, `compare_chains`, `graph_stats`,
