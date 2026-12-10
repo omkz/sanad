@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import seedJson from "./data/seed.json";
 import { STRINGS } from "./i18n";
 import { opinionGloss, rankGloss } from "./gloss";
-import { checkHadith, influenceRelate, initRelate, relateCounts } from "./relate";
+import { checkHadith, influenceRelate, initRelate, relateCounts, type EnginePath } from "./relate";
 import {
   checkChain,
   commonNarrators,
@@ -129,7 +129,9 @@ function Timeline({ chain, lang }: { chain: number[]; lang: Lang }) {
 export default function App() {
   const [lang, setLang] = useState<Lang>("en");
   const t = STRINGS[lang];
-  const [engine, setEngine] = useState<"loading" | "wasm" | "fallback">("loading");
+  const [engine, setEngine] = useState<"loading" | EnginePath>("loading");
+  const [checking, setChecking] = useState(false);
+  const [influence, setInfluence] = useState<ReturnType<typeof narratorInfluence> | null>(null);
   const [counts, setCounts] = useState<{ hadiths: number; narrators: number; edges: number } | null>(null);
   const [query, setQuery] = useState("");
   const [selectedBhid, setSelectedBhid] = useState(() => {
@@ -154,10 +156,10 @@ export default function App() {
 
   useEffect(() => {
     let alive = true;
-    initRelate(seed).then((ok) => {
+    initRelate(seed).then(async (info) => {
       if (!alive) return;
-      setEngine(ok ? "wasm" : "fallback");
-      setCounts(relateCounts());
+      setEngine(info.path);
+      setCounts(await relateCounts());
     });
     return () => {
       alive = false;
@@ -165,6 +167,21 @@ export default function App() {
   }, []);
 
   const hadith: Hadith | undefined = seed.hadiths.find((h) => h.bhid === selectedBhid);
+
+  useEffect(() => {
+    let alive = true;
+    if (!hadith || !narrator) {
+      setInfluence(null);
+      return;
+    }
+    influenceRelate(hadith.clusterId, narrator.id).then((inf) => {
+      if (!alive) return;
+      setInfluence(inf ?? narratorInfluence(seed.hadiths, hadith.clusterId, narrator.id));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [hadith, narrator]);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return seed.hadiths;
@@ -189,10 +206,15 @@ export default function App() {
     []
   );
 
-  function runCheck() {
-    if (!hadith) return;
-    setReport(checkHadith(seed, hadith.bhid));
-    setCopied(false);
+  async function runCheck() {
+    if (!hadith || checking) return;
+    setChecking(true);
+    try {
+      setReport(await checkHadith(seed, hadith.bhid));
+      setCopied(false);
+    } finally {
+      setChecking(false);
+    }
   }
 
   function summaryText(): string {
@@ -232,7 +254,15 @@ export default function App() {
       </header>
 
       <div className="stats" aria-live="polite">
-        <span>{engine === "loading" ? t.loading : engine === "wasm" ? t.engineReady : t.engineFallback}</span>
+        <span>
+          {engine === "loading"
+            ? t.loading
+            : engine === "opfs"
+              ? t.engineReadyOpfs
+              : engine === "memory"
+                ? t.engineReady
+                : t.engineFallback}
+        </span>
         <span><strong>{counts?.hadiths ?? seed.hadiths.length}</strong> {t.hadiths}</span>
         <span><strong>{counts?.narrators ?? seed.narrators.length}</strong> {t.narrators}</span>
         <span><strong>{seed.hadiths.reduce((a, h) => a + h.chains.length, 0)}</strong> {t.chains}</span>
@@ -313,7 +343,9 @@ export default function App() {
               <p className="translation">{translation || t.translationMissing}</p>
 
               <div className="actions">
-                <button className="primary" onClick={runCheck}>{t.check}</button>
+                <button className="primary" onClick={runCheck} disabled={checking}>
+                  {checking ? t.checking : t.check}
+                </button>
                 {siblings.length > 0 && (
                   <select value={compareBhid} onChange={(e) => setCompareBhid(e.target.value)} aria-label={t.compare}>
                     <option value="">{t.compare}…</option>
@@ -444,21 +476,16 @@ export default function App() {
                   {t.narratorSource} (Jawami' al-Kalim)
                 </a>
               </p>
-              {hadith &&
-                (() => {
-                  const inf =
-                    influenceRelate(hadith.clusterId, narrator.id) ??
-                    narratorInfluence(seed.hadiths, hadith.clusterId, narrator.id);
-                  return (
-                    <div className="influence">
-                      <h4>{t.influence}</h4>
-                      <p>
-                        {inf.routesThrough} / {inf.routesTotal} {t.routesTotal} · {inf.routesSurviving}{" "}
-                        {t.routesSurvive} · {inf.corpusRoutes} {t.corpusRoutes}
-                      </p>
-                    </div>
-                  );
-                })()}
+              {hadith && influence && (
+                <div className="influence">
+                  <h4>{t.influence}</h4>
+                  <p>
+                    {influence.routesThrough} / {influence.routesTotal} {t.routesTotal} ·{" "}
+                    {influence.routesSurviving} {t.routesSurvive} · {influence.corpusRoutes}{" "}
+                    {t.corpusRoutes}
+                  </p>
+                </div>
+              )}
               {narrator.opinions && narrator.opinions.length > 0 && (
                 <>
                   <h4>{t.verdicts}</h4>

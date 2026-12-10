@@ -9,6 +9,8 @@ import {
 } from "./checks";
 import type { Hadith, Narrator } from "./types";
 import { opinionGloss, rankGloss } from "./gloss";
+import { seedVersion, shouldReseed } from "./relate";
+import type { Seed } from "./types";
 
 const n = (id: number, rotba: number | null, born: number | null, died: number | null): Narrator => ({
   id,
@@ -125,6 +127,22 @@ describe("chain checks", () => {
     expect(r.weakNarrators).toEqual([]);
     expect(r.weakest?.id).toBe(3);
     expect(r.verdict).toBe("intact");
+  });
+
+  it("versions the seed so a stale OPFS store rebuilds", () => {
+    const seed = {
+      builtAt: "2026-12-10",
+      sources: [],
+      hadiths: [{ bhid: "1_1", book: "B", number: 1, grade: 0, clusterId: "c", arabic: "", indonesian: "", english: "", chains: [[1, 2]] }],
+      narrators: [n(1, 2, 10, 100), n(2, 2, 60, 170)],
+    } as Seed;
+    const v1 = seedVersion(seed);
+    expect(seedVersion(seed)).toBe(v1);
+    expect(shouldReseed(v1, v1)).toBe(false);
+    expect(shouldReseed(null, v1)).toBe(true);
+    const changed = { ...seed, hadiths: [{ ...seed.hadiths[0], chains: [[1, 2, 3]] }] } as Seed;
+    expect(seedVersion(changed)).not.toBe(v1);
+    expect(shouldReseed(v1, seedVersion(changed))).toBe(true);
   });
 
   it("finds common narrators between two chains", () => {
