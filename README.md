@@ -17,7 +17,11 @@ him), or the chain is broken. Put the same hadith from two books side by
 side and the narrator where their chains meet is highlighted.
 
 Sanad gives no fatwa. It shows the chain and the scholars' verdicts,
-with sources, so you can look for yourself.
+with sources, so you can look for yourself. It also keeps two questions
+separate: whether the chain is sound, and whether the hadith as a whole
+is authentic. Sanad answers the first; the scholars' grading, shown on
+every hadith, answers the second. Every verdict links back to its
+source record.
 
 **Demo:** https://omkz.github.io/sanad/ — the Relate engine runs in
 your browser. No account, no install. English and Indonesian interface;
@@ -57,9 +61,11 @@ born after his teacher died), and corroborating narrations counted by
 cluster.
 
 `scripts/mcp-server.mjs` exposes the same checks to AI agents over MCP
-(`check_hadith`, `narrator_profile`, `compare_chains`, `graph_stats`),
-so an assistant asked "is this hadith real?" can answer from the chain
-instead of guessing.
+(`check_hadith`, `narrator_profile`, `compare_chains`, `graph_stats`,
+`verify_paste`, `narrator_influence`), so an assistant asked "is this
+hadith real?" can answer from the chain instead of guessing. The Cypher
+queries behind the checks are in `queries/`, and any hadith can be
+exported as JSON from its page.
 
 The source data marks some defects itself (a missing link, a suspended
 link). Sanad shows those markers in the chain and counts them in the
@@ -67,10 +73,10 @@ verdict.
 
 ## Data
 
-229 hadiths (the openings of Sahih al-Bukhari and Sahih Muslim, weak and
+639 hadiths (Sahih al-Bukhari and Sahih Muslim 1–300, weak and
 fabricated examples, and every narration sharing Bukhari 1's cluster),
-524 narrators, 432 chains. 208 hadiths have at least one clean chain;
-20 touch a narrator the critics graded weak. 522 of the 524 narrators
+972 narrators, 1,206 chains. 588 hadiths have at least one clean chain;
+51 touch a narrator the critics graded weak. 968 of the 972 narrators
 carry recorded critics' verdicts.
 
 Chains, biographies, and verdicts come from the open Jawami' al-Kalim
