@@ -135,7 +135,7 @@ export async function initRelate(seed: Seed): Promise<EngineInfo> {
   const t0 = performance.now();
   const base = import.meta.env.BASE_URL || "./";
   try {
-    const workerUrl = new URL(`${base}relate-worker.js`, document.baseURI).href;
+    const workerUrl = new URL(`${base}relate-worker.js?v=w3-${seedVersion(seed)}`, document.baseURI).href;
     worker = new Worker(workerUrl, { type: "module" });
     worker.onerror = (e: ErrorEvent) => {
       const message = e.message || "relate worker failed to load";

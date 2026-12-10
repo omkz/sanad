@@ -139,7 +139,14 @@ self.onmessage = async (e) => {
   try {
     if (type === "init") {
       progress("loading engine");
-      await init();
+      // The wasm download can take a while on slow networks; keep the
+      // heartbeat going so the page does not mistake it for a dead worker.
+      const heartbeat = setInterval(() => progress("loading engine"), 5000);
+      try {
+        await init();
+      } finally {
+        clearInterval(heartbeat);
+      }
       progress("opening store");
       db = await RelateDb.open("opfs://sanad");
       let stored = null;
