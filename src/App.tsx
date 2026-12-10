@@ -202,10 +202,14 @@ export default function App() {
     const best = report.chains[0];
     const verdict =
       best?.verdict === "intact" ? t.summaryIntact : best?.verdict === "weak" ? t.summaryWeak : t.summaryBroken;
-    const weak = best?.weakest ? ` ${t.weakest}: ${best.weakest.shortName || best.weakest.name} (${best.weakest.rank}).` : "";
+    const w = best?.weakest;
+    const weak = w
+      ? ` ${t.weakest}: ${displayName(w, lang)} (${w.rank}${rankGloss(w.rank, lang) ? ` — ${rankGloss(w.rank, lang)}` : ""}).`
+      : "";
     const link = new URL(location.href);
     link.searchParams.set("h", hadith.bhid);
-    return `${hadithTitle(hadith)} — ${t.chainOf}: ${verdict}.${weak} ${report.corroborating} ${t.corroborating}. Sanad: ${link.href}`;
+    const carry = report.corroborating === 1 ? t.corroboratingOne : t.corroborating;
+    return `${hadithTitle(hadith)} — ${t.chainOf}: ${verdict}.${weak} ${report.corroborating} ${carry}. Sanad: ${link.href}`;
   }
 
   const translation = hadith ? (lang === "id" ? hadith.indonesian : hadith.english) : "";
