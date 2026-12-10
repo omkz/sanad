@@ -76,7 +76,9 @@ async function narrator(id) {
       name: n.name,
       shortName: n.shohra || "",
       rank: n.wasf_rotba || "",
-      rotba: Number(n.rotba || 0),
+      // No rank in the source stays null (ungraded). It must never default
+      // to 0, which the checks would read as the strongest grade.
+      rotba: n.rotba ? Number(n.rotba) : null,
       born: n.date_of_birth ? Number(n.date_of_birth) : null,
       died: n.death_year ? Number(n.death_year) : null,
       place: n.baladekama || "",
@@ -197,20 +199,36 @@ for (const n of seed.narrators) {
   conn.query(
     `CREATE (:Narrator {id: $id, name: $name, shortName: $shortName, rank: $rank,
                         rotba: $rotba, born: $born, died: $died, place: $place})`,
-    { ...n, born: n.born ?? -9999, died: n.died ?? -9999 }
+    { ...n, rotba: n.rotba ?? -1, born: n.born ?? -9999, died: n.died ?? -9999 }
   );
 }
+// Each recorded transmission is a Chain node owning its ordered LINKs, so
+// checks traverse one real chain instead of combinations stitched together
+// from the global TAUGHT edges. TAUGHT stays as a derived convenience for
+// teacher/student listings; verdicts never read it.
 const taught = new Set();
 for (const h of hadiths) {
   conn.query(
     `CREATE (:Hadith {bhid: $bhid, book: $book, number: $number, grade: $grade, clusterId: $clusterId})`,
     h
   );
-  for (const chain of h.chains) {
+  h.chains.forEach((chain, ci) => {
+    const cid = `${h.bhid}#${ci}`;
     conn.query(
-      `MATCH (h:Hadith {bhid: $bhid}), (c:Narrator {id: $cid}) CREATE (h)-[:NARRATED_BY]->(c)`,
-      { bhid: h.bhid, cid: chain[0] }
+      `MATCH (h:Hadith {bhid: $bhid})
+       CREATE (h)-[:HAS_CHAIN]->(:Chain {id: $cid, bhid: $bhid, book: $book, grade: $grade, links: $links})`,
+      { bhid: h.bhid, cid, book: h.book, grade: h.grade, links: chain.length }
     );
+    conn.query(
+      `MATCH (h:Hadith {bhid: $bhid}), (c:Narrator {id: $nid}) CREATE (h)-[:NARRATED_BY]->(c)`,
+      { bhid: h.bhid, nid: chain[0] }
+    );
+    chain.forEach((nid, pos) => {
+      conn.query(
+        `MATCH (c:Chain {id: $cid}), (n:Narrator {id: $nid}) CREATE (c)-[:LINK {pos: $pos}]->(n)`,
+        { cid, nid, pos }
+      );
+    });
     for (let i = 0; i + 1 < chain.length; i++) {
       const key = `${chain[i]}>${chain[i + 1]}`;
       if (taught.has(key)) continue;
@@ -220,7 +238,7 @@ for (const h of hadiths) {
         { a: chain[i], b: chain[i + 1] }
       );
     }
-  }
+  });
 }
 db.checkpoint();
 
@@ -253,6 +271,7 @@ console.log("narrators:", seed.narrators.length);
 console.log("chains:", hadiths.reduce((a, h) => a + h.chains.length, 0));
 console.log("hadiths with at least one clean chain:", intact);
 console.log("hadiths touching a weak narrator (rotba>=6):", withWeak);
+console.log("narrators ungraded in source (rotba null):", seed.narrators.filter((n) => n.rotba == null).length);
 console.log("impossible meetings found (student born after teacher died):", impossible);
 console.log("translations filled (ID):", hadiths.filter((h) => h.indonesian).length, "/", hadiths.length);
 console.log("translations filled (EN):", hadiths.filter((h) => h.english).length, "/", hadiths.length);

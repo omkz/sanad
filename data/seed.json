@@ -1,5 +1,5 @@
 {
- "builtAt": "2026-12-10T03:19:52.839Z",
+ "builtAt": "2026-12-10T08:49:23.679Z",
  "sources": [
   "Jawami' al-Kalim open dataset via hadith.adhamzahran.com API (chains, narrator biographies, verdicts)",
   "fawazahmed0/hadith-api editions (Unlicense) for Indonesian and English translations"
@@ -11897,7 +11897,7 @@
    "clusterId": "133",
    "arabic": "156 وحَدَّثَنَا أَبُو بَكْرِ بْنُ أَبِي شَيْبَةَ ، حَدَّثَنَا وَكِيعٌ وَأَبُو مُعَاوِيَةَ ، عَنِ الأَعْمَشِ ، عَنْ أَبِي حَازِمٍ ، عَنْ أَبِي هُرَيْرَةَ ، @ 2 : 115 @ قَالَ : قَالَ رَسُولُ اللَّهِ صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ : \" ثَلَاثَةٌ لَا يُكَلِّمُهُمُ اللَّهُ يَوْمَ الْقِيَامَةِ ، وَلَا يُزَكِّيهِمْ ، قَالَ أَبُو مُعَاوِيَةَ : \" وَلَا يَنْظُرُ إِلَيْهِمْ ، وَلَهُمْ عَذَابٌ أَلِيمٌ ، شَيْخٌ زَانٍ ، وَمَلِكٌ كَذَّابٌ ، وَعَائِلٌ مُسْتَكْبِرٌ \"",
    "indonesian": "Telah menceritakan kepada kami [Abu Bakar bin Abu Syaibah] dan [Abu Kuraib] keduanya berkata, telah menceritakan kepada kami [Ibnu Numair]. (dalam riwayat lain disebutkan) Dan telah menceritakan kepada kami [Qutaibah bin Sa'id] dan [Ishaq bin Ibrahim] semuanya dari [Jarir]. (dalam riwayat lain disebutkan) Dan telah menceritakan kepada kami [Abu Kuraib] telah menceritakan kepada kami [Abu Usamah] semuanya dari [Hisyam bin Urwah] dari [bapaknya] dari [Sufyan bin Abdullah ats-Tsaqafi] dia berkata, \"Saya berkata, 'Wahai Rasulullah, katakanlah kepadaku dalam Islam suatu perkataan yang mana aku tidak menanyakannya kepada seorang pun tentangnya setelahmu -dan dalam riwayat hadits Abu Usamah- selainmu.' Maka beliau menjawab: 'Katakanlah, 'aku beriman kepada Allah' lalu beristiqamahlah",
-   "english": "",
+   "english": "It is narrated on the authority of Sufyan b. 'Abdulla al-Thaqafi that he said:I asked the Messenger of Allah to tell me about Islam a thing which might dispense with the necessity of my asking anybody after you. In the hadith of Abu Usama the (words) are: other than you. He (the Holy Prophet) remarked: Say I affirm my faith in Allah and then remain steadfast to it",
    "chains": [
     [
      4396,
@@ -14371,7 +14371,7 @@
    "clusterId": "3190",
    "arabic": "224 وحَدَّثَنِي مُحَمَّدُ بْنُ حَاتِمٍ ، حَدَّثَنَا يَعْقُوبُ بْنُ إِبْرَاهِيمَ ، حَدَّثَنَا ابْنُ أَخِي ابْنِ شِهَابٍ ، عَنْ عَمِّهِ ، قَالَ : أَخْبَرَنِي نَافِعٌ مَوْلَى أَبِي قَتَادَةَ الأَنْصَارِيِّ ، أَنَّهُ سَمِعَ أَبَا هُرَيْرَةَ ، يَقُولُ : قَالَ رَسُولُ اللَّهِ صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ : \" كَيْفَ أَنْتُمْ إِذَا نَزَلَ ابْنُ مَرْيَمَ ، فِيكُمْ ، وَأَمَّكُمْ ؟ \"",
    "indonesian": "Dan telah menceritakan kepada kami [Abu Bakar bin Abu Syaibah] telah menceritakan kepada kami [Abu Mu'awiyah]. (dalam riwayat lain disebutkan) Dan telah menceritakan kepada kami [Ibnu Numair] dan lafazh tersebut miliknya. Dan telah menceritakan kepada kami [bapakku] dan [Muhammad bin Ubaid] semuanya dari [al-A'masy] dari [Abu Shalih] dari [Abu Hurairah] dia berkata, \"Rasulullah shallallahu 'alaihi wasallam bersabda: \"Pada manusia ada dua hal yang menjadikan mereka kafir; mencela nasab dan meratapi mayit",
-   "english": "",
+   "english": "It is narrated on the authority of Abu Huraira that the Messenger of Allah (may peace and blessings be upon him) observed:Two (things) are found among men which are tantamount to unbelief: slandering one's lineage and lamentation on the dead",
    "chains": [
     [
      4396,
@@ -14542,7 +14542,7 @@
    "grade": 0,
    "clusterId": "655",
    "arabic": "228 وحَدَّثَنَا أَبُو بَكْرِ بْنُ أَبِي شَيْبَةَ ، وَزُهَيْرُ بْنُ حَرْبٍ ، قَالَا : حَدَّثَنَا وَكِيعٌ . ح وحَدَّثَنِيهِ زُهَيْرُ بْنُ حَرْبٍ ، حَدَّثَنَا إِسْحَاق بْنُ يُوسُفَ الأَزْرَقُ جَمِيعًا ، عَنْ فُضَيْلِ بْنِ غَزْوَانَ . ح وحَدَّثَنَا أَبُو كُرَيْبٍ مُحَمَّدُ بْنُ الْعَلَاءِ ، وَاللَّفْظُ لَهُ ، حَدَّثَنَا ابْنُ فُضَيْلٍ ، عَنْ أَبِيهِ ، عَنْ أَبِي حَازِمٍ ، عَنْ أَبِي هُرَيْرَةَ ، قَالَ : قَالَ رَسُولُ اللَّهِ صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ : \" ثَلَاثٌ إِذَا خَرَجْنَ لَا يَنْفَعُ نَفْسًا ، إِيمَانُهَا لَمْ تَكُنْ آمَنَتْ مِنْ قَبْلُ ، أَوْ كَسَبَتْ فِي إِيمَانِهَا خَيْرًا طُلُوعُ الشَّمْسِ مِنْ مَغْرِبِهَا ، وَالدَّجَّالُ ، وَدَابَّةُ الأَرْضِ \"",
-   "indonesian": "",
+   "indonesian": "Telah meriwayatkan kepada kami [Yahya bin Yahya] dia berkata, saya membacakannya di hadapan [Malik]; dari [Shalih bin Kaisan] dari [Ubaidullah bin Abdullah bin Utbah] dari [Zaid bin Khalid al-Juhani] dia berkata, \"Rasulullah shallallahu 'alaihi wasallam mendirikan shalat shubuh bersama kami di Hudaibiyah, selepas hujan turun pada malam tersebut. Setelah selesai shalat, beliau menghadap kepada kaum muslimin seraya bersabda: \"Tahukah kamu apa yang telah difirmankan oleh Rabbmu?\" Para sahabat menjawab, \"Allah dan Rasul-Nya lebih mengentahui.\" Lalu beliau bersabda: \"Allah berfirman: 'Di antara hamba-hamba-Ku, ada yang menjadi orang yang beriman dan ada yang kafir. Maka barangsiapa yang menyatakan, 'Kita diberi hujan dengan keutamaan dan rahmat Allah', maka orang itu beriman kepada-Ku dan tidak beriman terhadap bintang-bintang. Sebaliknya orang yang berkata, 'Kita diberi hujan oleh bintang ini atau bintang itu, maka orang tersebut kafir terhadap-Ku dan beriman kepada bintang-bintang",
    "english": "It is narrated on the authority of Zaid b. Khalid al-Juhani:The Messenger of Allah (may peace and blessings be upon him) led the morning prayer at Hudaybiya. There were some marks of the rainfall during the night. At the conclusion of prayer he turned towards people and observed: Do you know what your Lord has said? They replied: Allah and His Messenger know best. Upon this he (the Holy Prophet) remarked: He (Allah) said: Some of My bondsmen entered the morning as My believers and some as unbelievers. He who said: We have had a rainfall due to the Blessing and Mercy of Allah, he is My believer and a disbeliever of stars, and who said: We have had a rainfall due to the rising of such and such (star) disbelieved Me and affirmed his faith in the stars",
    "chains": [
     [
@@ -16248,7 +16248,7 @@
    "grade": 0,
    "clusterId": "93",
    "arabic": "294 وحَدَّثَنِي عَمْرٌو النَّاقِدُ ، وزُهَيْرُ بْنُ حَرْبٍ ، قَالَا : حَدَّثَنَا هَاشِمُ بْنُ الْقَاسِمِ ، حَدَّثَنَا سُلَيْمَانُ بْنُ الْمُغِيرَةِ ، عَنْ ثَابِتٍ ، عَنْ أَنَسِ بْنِ مَالِكٍ ، قَالَ : قَالَ رَسُولُ اللَّهِ صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ : \" آتِي بَابَ الْجَنَّةِ يَوْمَ الْقِيَامَةِ ، فَأَسْتَفْتِحُ ، فَيَقُولُ الْخَازِنُ : مَنْ أَنْتَ ؟ فَأَقُولُ : مُحَمَّدٌ ، فَيَقُولُ : بِكَ أُمِرْتُ ، لَا أَفْتَحُ لِأَحَدٍ قَبْلَكَ \"",
-   "indonesian": "",
+   "indonesian": "Dan telah menceritakan kepada kami [Abu Bakar bin Abu Syaibah] dan [Abu Kuraib] keduanya berkata, telah menceritakan kepada kami [Abu Mu'awiyah] dari [al-A'masy] dari [Abu Shalih] dari [Abu Hurairah] dan ini hadits Abu Bakar, dia berkata, \"Rasulullah shallallahu 'alaihi wasallam bersabda: \"Ada tiga rolongan yang Allah tidak mengajak mereka berbicara, tidak melihat kepada mereka, tidak mensucikan mereka dan bagi mereka siksa yang pedih: Seorang laki-laki yang memiliki sisa air di padang sahara sedangkan dia melarang musafir mengambilnya, seorang laki-laki yang menjual barang kepada orang lain setelah Ashar, dan dia bersumpah atas nama Allah bahwa modal ia membelia barang tersebut sekian dan sekian sehingga pembeli tersebut mempercayainya, padahal dia tidak demikian. Kedua, seorang laki-laki yang membaiat seorang pemimpin yang mana dia tidak membaiatnya melainkan untuk urusan dunia, jika pemimpin tersebut memberinya dengan sesuatu maka dia penuhi janji setianya dan jika tidak maka dia tidak memenuhinya.\" Dan telah menceritakan kepada kami [Zuhair bin Harb] telah menceritakan kepada kami [Jarir]. (dalam riwayat lain disebutkan) Dan telah menceritakan kepada kami [Sa'id bin Amru al-Asy'atsi] telah mengabarkan kepada kami [Abtsar] keduanya dari [al-A'masy] dengan sanad ini semisalnya, hanya saja dalam hadits Jarir disebutkan, 'seorang laki-laki menawar barang dari orang lain'. Dan telah menceritakan kepadaku [Amru an-Naqid] telah menceritakan kepada kami [Sufyan] dari [Amru] dari [Abu Shalih] dari [Abu Hurairah] dia berkata, saya menduganya marfu', dia menyebutkan, \"Ada tiga orang yang Allah tidak mengajaknya berbicara, tidak melihat kepadanya, dan bagi mereka siksa yang pedih: yaitu seorang laki-laki bersumpah setelah shalat Ashar atas harta seorang muslim, lalu dia merampasnya.\" Dan sisa haditsnya semisal hadits al-A'masy",
    "english": "Abu Huraira narrated on the authority of Abu Bakr that the Messenger of Allah (ﷺ) said:Three are the persons with whom Allah would neither speak on the Day of Resurrection, nor would He look towards them, nor would purify them (from sins), and there would be a tormenting chastisement for them: a person who in the waterless desert has more water (than his need) and he refuses to give it to the traveller and a person who sold a commodity to another person in the afternoon and took an oath of Allah that he had bought it at such and such price and he (the buyer) accepted it to be true though it was not a fact, and a person who pledged allegiance to the Imam but for the sake of the world (material gains). And if the Imam bestowed on him (something) out of that (worldly riches) he stood by his allegiance and if he did not give him, he did not fulfil the allegiance",
    "chains": [
     [
@@ -18529,7 +18529,7 @@
    "name": "موضع تعليق",
    "shortName": "موضع تعليق",
    "rank": "",
-   "rotba": 0,
+   "rotba": null,
    "born": null,
    "died": null,
    "place": "",
@@ -23565,7 +23565,7 @@
    "name": "موضع انقطاع",
    "shortName": "موضع انقطاع",
    "rank": "",
-   "rotba": 0,
+   "rotba": null,
    "born": null,
    "died": null,
    "place": "",
@@ -27816,7 +27816,7 @@
    "name": "موضع إرسال",
    "shortName": "موضع ارسال",
    "rank": "",
-   "rotba": 0,
+   "rotba": null,
    "born": null,
    "died": null,
    "place": "",
@@ -52711,7 +52711,7 @@
    "name": "اسم مبهم",
    "shortName": "اسم مبهم",
    "rank": "",
-   "rotba": 0,
+   "rotba": null,
    "born": null,
    "died": null,
    "place": "",
