@@ -71,7 +71,7 @@ writes both). Browsers without OPFS support build the graph in memory
 for that visit, and the status line says which path is active.
 
 The app does not bundle the dataset. The JavaScript bundle is about
-265 KB; the seed data ships as static files the browser fetches only
+267 KB; the seed data ships as static files the browser fetches only
 when needed. On a repeat visit with a current OPFS store, the seed is
 never downloaded at all — the page asks the store for everything
 structural: the hadith list, the counts, each hadith's chains, the
@@ -79,12 +79,51 @@ narrator panel (biography, critics' verdicts, teachers and students
 from `TAUGHT`, hadiths from `LINK`), route influence, and every chain
 verdict, all as Cypher from one shared module (`src/checks-core.mjs`).
 Hadith texts are documents, not graph data: opening a hadith fetches
-one small JSON file for its cluster (Arabic plus translations), and
-paste matching and text search fetch a text index the first time they
-are used. Paste matching itself is word overlap over those texts; it
-locates candidates, and the graph does the judging. The seed file is
-downloaded only to build the store on a first visit (or by the
-no-engine fallback, which runs the same shared verdict logic over it).
+one small JSON file for its cluster (Arabic plus translations). Paste
+matching and text search read an inverted text index
+(`data/text-index.json`, token → hadiths) fetched on first use instead
+of downloading every text: a single-word search is answered from the
+index alone, a phrase search verifies its candidates against their
+cluster files, and paste scoring over the index is identical to
+scoring over the full texts (a regression test and a corpus-level
+check both assert this). The seed file is downloaded only to build
+the store on a first visit (or by the no-engine fallback, which runs
+the same shared verdict logic over it).
+
+Every data artifact is pinned by an integrity manifest
+(`data/manifest.json`): one content version plus a SHA-256 per file.
+The browser verifies each file it fetches against the manifest and
+refetches once, cache-busted, on a mismatch; a persistent mismatch is
+an error rather than mixed data. The seed, text index, and cluster
+files each carry the same version, the OPFS store marker must match
+it, and the MCP server refuses to start if the store's checksum
+differs from the manifest.
+
+Measured on 2026-12-11 with headless Chromium against the production
+build served locally with gzip (HTTP cache disabled, so transfer
+numbers are network bytes; timings are this machine's, not a promise
+for other hardware):
+
+| | First visit | Repeat visit (OPFS hit) |
+|---|---|---|
+| Engine ready | 3,126 ms | 968 ms |
+| UI interactive | 3,485 ms | 1,485 ms |
+| Boot requests | 8 | 7 |
+| Boot transfer | 642 KB (incl. 528 KB seed) | 113 KB (no seed) |
+| Page JS heap, engine ready | 8.7 MB | 4.8 MB |
+| Page JS heap, after queries | 14.6 MB | 10.9 MB |
+
+The Relate worker's JS heap measured 1.2 MB with the engine ready and
+1.5 MB after a chain check (CDP `Runtime.getHeapUsage`); the graph
+itself lives in OPFS, not in RAM. Query latencies are UI-level
+medians on the repeat visit: chain check ~20–40 ms, narrator panel
+~6 ms; text search and paste matching measured ~0.5 s and ~0.7 s
+including the 300 ms input debounce and, on first use, fetching and
+parsing the index. A first text search downloads the 116 KB index
+instead of the 391 KB full-text file the earlier build fetched;
+later searches in the same visit download nothing. Before this
+architecture, every visit downloaded and parsed a 2.9 MB JavaScript
+bundle with the dataset inside and rebuilt the graph from scratch.
 
 `scripts/mcp-server.mjs` exposes the same checks to AI agents over MCP
 (`check_hadith`, `narrator_profile`, `compare_chains`, `graph_stats`,
