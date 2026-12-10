@@ -1,5 +1,5 @@
 {
- "builtAt": "2026-12-10T14:30:08.379Z",
+ "builtAt": "2026-12-10T23:06:43.304Z",
  "sources": [
   "Jawami' al-Kalim open dataset via hadith.adhamzahran.com API (chains, narrator biographies, verdicts)",
   "fawazahmed0/hadith-api editions (Unlicense) for Indonesian and English translations"
@@ -53212,5 +53212,6 @@
     }
    ]
   }
- ]
+ ],
+ "version": "v1bce8ee2"
 }
