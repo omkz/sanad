@@ -108,3 +108,72 @@ export function findForwardMatches(hadiths: Hadith[], pasted: string, limit = 5)
   }
   return scored.sort((a, b) => b.score - a.score || b.matchedWords - a.matchedWords).slice(0, limit);
 }
+
+export type MatchStrength = "strong" | "close" | "partial";
+
+export function matchStrength(score: number): MatchStrength {
+  if (score >= 0.8) return "strong";
+  if (score >= 0.5) return "close";
+  return "partial";
+}
+
+/** Words in the pasted text that do not appear in the matched hadith —
+ *  the places where a forward may have been altered. Capped for display. */
+export function differingWords(pasted: string, h: Hadith, cap = 12): string[] {
+  const haystack = new Set([
+    ...tokenize(h.arabic),
+    ...tokenize(h.indonesian),
+    ...tokenize(h.english),
+  ]);
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const w of tokenize(pasted)) {
+    if (!haystack.has(w) && !seen.has(w)) {
+      seen.add(w);
+      out.push(w);
+      if (out.length >= cap) break;
+    }
+  }
+  return out;
+}
+
+/** How much of this hadith's transmission family runs through one narrator,
+ *  and how many routes survive if that narrator is removed. */
+export interface Influence {
+  routesTotal: number;
+  routesThrough: number;
+  routesSurviving: number;
+  corpusRoutes: number;
+}
+
+export function narratorInfluence(hadiths: Hadith[], clusterId: string, narratorId: number): Influence {
+  const family = hadiths.filter((h) => h.clusterId === clusterId);
+  let routesTotal = 0;
+  let routesThrough = 0;
+  for (const h of family) {
+    for (const chain of h.chains) {
+      routesTotal++;
+      if (chain.includes(narratorId)) routesThrough++;
+    }
+  }
+  let corpusRoutes = 0;
+  for (const h of hadiths) {
+    for (const chain of h.chains) if (chain.includes(narratorId)) corpusRoutes++;
+  }
+  return {
+    routesTotal,
+    routesThrough,
+    routesSurviving: routesTotal - routesThrough,
+    corpusRoutes,
+  };
+}
+
+/** Years two lifespans overlap (negative when they never overlap). */
+export function overlapYears(a: Narrator, b: Narrator): number | null {
+  if (a.born == null || a.died == null || b.born == null || b.died == null) return null;
+  return Math.min(a.died, b.died) - Math.max(a.born, b.born);
+}
+
+export function narratorSourceUrl(id: number): string {
+  return `https://hadith.adhamzahran.com/#view=narrator&id=${id}`;
+}

@@ -54,6 +54,19 @@ select { font: inherit; padding: 9px; border-radius: 8px; border: 1px solid var(
 .opinions .critic { color: var(--muted); }
 .narrator-panel h3 { margin-top: 0; } .narrator-panel ul { padding-left: 18px; }
 footer { margin-top: 22px; color: var(--muted); font-size: 14px; line-height: 1.6; }
+.timeline { margin: 18px 0 4px; }
+.timeline figcaption { font-weight: bold; margin-bottom: 6px; }
+.timeline svg { width: 100%; height: auto; }
+.timeline .life.strong { fill: var(--strong); } .timeline .life.mid { fill: var(--mid); } .timeline .life.weak { fill: var(--weak); }
+.timeline .life.estimated { opacity: .45; }
+.timeline .life-years { fill: var(--muted); }
+.influence { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 10px 0; }
+.influence h4 { margin: 0 0 4px; } .influence p { margin: 0; line-height: 1.5; }
+.routes-by-book ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.routes-by-book button { font: inherit; font-size: 14px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 14px; background: #fff; cursor: pointer; }
+.routes-by-book button.on { border-color: var(--accent); background: #ecfdf5; }
+.paste-diff { font-size: 14px; color: var(--mid); line-height: 1.5; }
+.report-sources { font-size: 14px; color: var(--muted); }
 .paste-box { margin-bottom: 12px; }
 .paste-box textarea { width: 100%; font: inherit; padding: 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); resize: vertical; box-sizing: border-box; }
 .paste-hint { font-size: 13px; color: var(--muted); line-height: 1.5; margin: 6px 0; }

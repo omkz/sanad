@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { checkChain, commonNarrators, isImpossibleMeeting } from "./checks";
-import type { Narrator } from "./types";
+import {
+  checkChain,
+  commonNarrators,
+  differingWords,
+  isImpossibleMeeting,
+  matchStrength,
+  narratorInfluence,
+} from "./checks";
+import type { Hadith, Narrator } from "./types";
 
 const n = (id: number, rotba: number, born: number | null, died: number | null): Narrator => ({
   id,
@@ -61,13 +68,34 @@ describe("chain checks", () => {
     expect(r.tightMeetings[0]?.age).toBe(5);
   });
 
+  it("grades paste match strength and names differing words", () => {
+    expect(matchStrength(0.9)).toBe("strong");
+    expect(matchStrength(0.6)).toBe("close");
+    expect(matchStrength(0.3)).toBe("partial");
+    const h = {
+      bhid: "1_1", book: "B", number: 1, grade: 0, clusterId: "c",
+      arabic: "", indonesian: "", english: "actions are but by intentions",
+      chains: [[1, 2]],
+    } as Hadith;
+    expect(differingWords("actions are but by intentions and wealth", h)).toEqual(["and", "wealth"]);
+  });
+
+  it("counts routes through a narrator and survivors without him", () => {
+    const mk = (bhid: string, chains: number[][]): Hadith =>
+      ({ bhid, book: "B", number: 1, grade: 0, clusterId: "c1", arabic: "", indonesian: "", english: "", chains }) as Hadith;
+    const inf = narratorInfluence([mk("1", [[1, 2, 3], [1, 9, 3]]), mk("2", [[1, 2, 4]])], "c1", 2);
+    expect(inf.routesTotal).toBe(3);
+    expect(inf.routesThrough).toBe(2);
+    expect(inf.routesSurviving).toBe(1);
+    expect(inf.corpusRoutes).toBe(2);
+  });
+
   it("finds common narrators between two chains", () => {
     expect(commonNarrators([1, 2, 3, 4], [9, 3, 4, 5])).toEqual([3, 4]);
   });
 });
 
 import { findForwardMatches } from "./checks";
-import type { Hadith } from "./types";
 
 const h = (bhid: string, english: string, indonesian = "", arabic = ""): Hadith => ({
   bhid,

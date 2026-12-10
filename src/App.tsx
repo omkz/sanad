@@ -2,7 +2,16 @@ import { useEffect, useMemo, useState } from "react";
 import seedJson from "./data/seed.json";
 import { STRINGS } from "./i18n";
 import { checkHadith, initRelate, relateCounts } from "./relate";
-import { commonNarrators, findForwardMatches, gradeLabel, hadithTitle } from "./checks";
+import {
+  commonNarrators,
+  differingWords,
+  findForwardMatches,
+  gradeLabel,
+  hadithTitle,
+  matchStrength,
+  narratorInfluence,
+  narratorSourceUrl,
+} from "./checks";
 import type { Hadith, HadithReport, Lang, Narrator, Seed } from "./types";
 
 const seed = seedJson as unknown as Seed;
@@ -68,13 +77,71 @@ function ChainView({
   );
 }
 
+function Timeline({ chain, lang }: { chain: number[]; lang: Lang }) {
+  const t = STRINGS[lang];
+  const people = chain
+    .filter((id) => id !== 30000 && id !== 30001)
+    .map((id) => byId.get(id))
+    .filter((n): n is Narrator => !!n && n.died != null);
+  if (people.length < 2) return null;
+  const min = Math.min(...people.map((n) => n.born ?? n.died! - 60));
+  const max = Math.max(...people.map((n) => n.died!));
+  const span = Math.max(max - min, 1);
+  const W = 640;
+  const rowH = 26;
+  return (
+    <figure className="timeline">
+      <figcaption>{t.timeline}</figcaption>
+      <svg viewBox={`0 0 ${W} ${people.length * rowH + 8}`} role="img">
+        {people.map((n, i) => {
+          const born = n.born ?? n.died! - 60;
+          const x1 = ((born - min) / span) * (W - 190) + 180;
+          const x2 = ((n.died! - min) / span) * (W - 190) + 180;
+          const y = i * rowH + 6;
+          return (
+            <g key={n.id}>
+              <text x={0} y={y + 13} fontSize={12}>
+                {displayName(n, lang).slice(0, 26)}
+              </text>
+              <rect
+                x={x1}
+                y={y + 3}
+                width={Math.max(x2 - x1, 3)}
+                height={10}
+                rx={3}
+                className={`life ${rankClass(n.rotba)} ${n.born == null ? "estimated" : ""}`}
+              />
+              <text x={x2 + 5} y={y + 13} fontSize={11} className="life-years">
+                {n.born ?? "?"}–{n.died} H
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </figure>
+  );
+}
+
 export default function App() {
   const [lang, setLang] = useState<Lang>("en");
   const t = STRINGS[lang];
   const [engine, setEngine] = useState<"loading" | "wasm" | "fallback">("loading");
   const [counts, setCounts] = useState<{ hadiths: number; narrators: number; edges: number } | null>(null);
   const [query, setQuery] = useState("");
-  const [selectedBhid, setSelectedBhid] = useState(seed.hadiths[0]?.bhid ?? "");
+  const [selectedBhid, setSelectedBhid] = useState(() => {
+    const fromUrl = new URLSearchParams(location.search).get("h");
+    return fromUrl && seed.hadiths.some((h) => h.bhid === fromUrl) ? fromUrl : seed.hadiths[0]?.bhid ?? "";
+  });
+
+  function selectHadith(bhid: string) {
+    setSelectedBhid(bhid);
+    setReport(null);
+    setCompareBhid("");
+    setNarrator(null);
+    const url = new URL(location.href);
+    url.searchParams.set("h", bhid);
+    history.replaceState(null, "", url);
+  }
   const [report, setReport] = useState<HadithReport | null>(null);
   const [narrator, setNarrator] = useState<Narrator | null>(null);
   const [compareBhid, setCompareBhid] = useState<string>("");
@@ -134,7 +201,9 @@ export default function App() {
     const verdict =
       best?.verdict === "intact" ? t.summaryIntact : best?.verdict === "weak" ? t.summaryWeak : t.summaryBroken;
     const weak = best?.weakest ? ` ${t.weakest}: ${best.weakest.shortName || best.weakest.name} (${best.weakest.rank}).` : "";
-    return `${hadithTitle(hadith)} — ${t.chainOf}: ${verdict}.${weak} ${report.corroborating} ${t.corroborating}. Sanad: ${location.href}`;
+    const link = new URL(location.href);
+    link.searchParams.set("h", hadith.bhid);
+    return `${hadithTitle(hadith)} — ${t.chainOf}: ${verdict}.${weak} ${report.corroborating} ${t.corroborating}. Sanad: ${link.href}`;
   }
 
   const translation = hadith ? (lang === "id" ? hadith.indonesian : hadith.english) : "";
@@ -182,21 +251,29 @@ export default function App() {
                         <li key={m.hadith.bhid}>
                           <button
                             className={m.hadith.bhid === selectedBhid ? "on" : ""}
-                            onClick={() => {
-                              setSelectedBhid(m.hadith.bhid);
-                              setReport(null);
-                              setCompareBhid("");
-                              setNarrator(null);
-                            }}
+                            onClick={() => selectHadith(m.hadith.bhid)}
                           >
                             <span>{hadithTitle(m.hadith)}</span>
                             <span className="match-score">
-                              {Math.round(m.score * 100)}% {t.wordMatch}
+                              {Math.round(m.score * 100)}% {t.wordMatch} ·{" "}
+                              {matchStrength(m.score) === "strong"
+                                ? t.matchStrong
+                                : matchStrength(m.score) === "close"
+                                  ? t.matchClose
+                                  : t.matchPartial}
                             </span>
                           </button>
                         </li>
                       ))}
                     </ul>
+                    {(() => {
+                      const diff = differingWords(pasted, matches[0].hadith);
+                      return diff.length > 0 ? (
+                        <p className="paste-diff">
+                          {t.differingWords}: {diff.join(", ")}
+                        </p>
+                      ) : null;
+                    })()}
                   </div>
                 );
               })()}
@@ -207,12 +284,7 @@ export default function App() {
               <li key={h.bhid}>
                 <button
                   className={h.bhid === selectedBhid ? "on" : ""}
-                  onClick={() => {
-                    setSelectedBhid(h.bhid);
-                    setReport(null);
-                    setCompareBhid("");
-                    setNarrator(null);
-                  }}
+                  onClick={() => selectHadith(h.bhid)}
                 >
                   <span>{hadithTitle(h)}</span>
                   <span className={`grade g${h.grade}`}>{gradeLabel(h.grade, t.grades, t.gradeUnknown)}</span>
@@ -265,6 +337,18 @@ export default function App() {
                   <p className="report-meta">
                     {report.corroborating} {report.corroborating === 1 ? t.corroboratingOne : t.corroborating} · {report.clusterSiblings} {t.siblings}
                   </p>
+                  <p className="report-note">{t.chainVsAuthenticity}</p>
+                  <p className="report-sources">
+                    {t.sourcesLine}: {hadithTitle(hadith)} (Jawami' al-Kalim #{hadith.bhid})
+                    {report.chains[0]?.weakest && (
+                      <>
+                        {" · "}
+                        <a href={narratorSourceUrl(report.chains[0].weakest.id)} target="_blank" rel="noreferrer">
+                          {displayName(report.chains[0].weakest, lang)} — {t.narratorSource}
+                        </a>
+                      </>
+                    )}
+                  </p>
                   <button
                     onClick={async () => {
                       await navigator.clipboard.writeText(summaryText());
@@ -272,6 +356,25 @@ export default function App() {
                     }}
                   >
                     {copied ? t.copied : t.copySummary}
+                  </button>{" "}
+                  <button
+                    onClick={() => {
+                      const payload = {
+                        hadith,
+                        narrators: [...new Set(hadith.chains.flat())].map((id) => byId.get(id)).filter(Boolean),
+                        report,
+                        exportedFrom: "Sanad",
+                        sources: seed.sources,
+                      };
+                      const blob = new Blob([JSON.stringify(payload, null, 1)], { type: "application/json" });
+                      const a = document.createElement("a");
+                      a.href = URL.createObjectURL(blob);
+                      a.download = `sanad-${hadith.bhid}.json`;
+                      a.click();
+                      URL.revokeObjectURL(a.href);
+                    }}
+                  >
+                    {t.exportJson}
                   </button>
                 </div>
               )}
@@ -288,6 +391,21 @@ export default function App() {
                   {t.commonLink}: {[...common].map((id) => byId.get(id)?.shortName || byId.get(id)?.name).join(", ")}
                 </p>
               )}
+              <Timeline chain={hadith.chains[0] ?? []} lang={lang} />
+              {siblings.length > 0 && (
+                <div className="routes-by-book">
+                  <h4>{t.routesByBook}</h4>
+                  <ul>
+                    {siblings.map((s) => (
+                      <li key={s.bhid}>
+                        <button className={s.bhid === compareBhid ? "on" : ""} onClick={() => setCompareBhid(s.bhid)}>
+                          {hadithTitle(s)} · {s.chains.length} {t.chains}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </>
           )}
         </section>
@@ -300,6 +418,24 @@ export default function App() {
               <p>{narrator.rank}</p>
               <p>{t.born}: {narrator.born ?? t.unknown} H · {t.died}: {narrator.died ?? t.unknown} H</p>
               {narrator.place && <p>{narrator.place}</p>}
+              <p>
+                <a href={narratorSourceUrl(narrator.id)} target="_blank" rel="noreferrer">
+                  {t.narratorSource} (Jawami' al-Kalim)
+                </a>
+              </p>
+              {hadith &&
+                (() => {
+                  const inf = narratorInfluence(seed.hadiths, hadith.clusterId, narrator.id);
+                  return (
+                    <div className="influence">
+                      <h4>{t.influence}</h4>
+                      <p>
+                        {inf.routesThrough} / {inf.routesTotal} {t.routesTotal} · {inf.routesSurviving}{" "}
+                        {t.routesSurvive} · {inf.corpusRoutes} {t.corpusRoutes}
+                      </p>
+                    </div>
+                  );
+                })()}
               {narrator.opinions && narrator.opinions.length > 0 && (
                 <>
                   <h4>{t.verdicts}</h4>
