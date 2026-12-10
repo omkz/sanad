@@ -43,6 +43,7 @@ export function shouldReseed(storedVersion: string | null, currentVersion: strin
 }
 
 let lastProgressAt = 0;
+let lastStage = "none";
 
 function rpc(type: string, payload: unknown, timeoutMs = 30000): Promise<unknown> {
   return new Promise((resolve, reject) => {
@@ -53,7 +54,7 @@ function rpc(type: string, payload: unknown, timeoutMs = 30000): Promise<unknown
       if (Date.now() - lastProgressAt > timeoutMs) {
         clearInterval(timer);
         rpcPending.delete(id);
-        reject(new Error("relate worker timeout"));
+        reject(new Error(`relate worker timeout (last stage: ${lastStage})`));
       }
     }, 1000);
     rpcPending.set(id, {
@@ -135,7 +136,12 @@ export async function initRelate(seed: Seed): Promise<EngineInfo> {
   const t0 = performance.now();
   const base = import.meta.env.BASE_URL || "./";
   try {
-    const workerUrl = new URL(`${base}relate-worker.js?v=w3-${seedVersion(seed)}`, document.baseURI).href;
+    const workerUrl = new URL(`${base}relate-worker.js?v=w5-${seedVersion(seed)}`, document.baseURI).href;
+    const preflight = await fetch(workerUrl, { method: "GET" }).catch(() => null);
+    if (!preflight || !preflight.ok) {
+      throw new Error(`worker script fetch failed: ${preflight ? preflight.status : "network"}`);
+    }
+    lastStage = "worker script fetched";
     worker = new Worker(workerUrl, { type: "module" });
     worker.onerror = (e: ErrorEvent) => {
       const message = e.message || "relate worker failed to load";
@@ -145,6 +151,7 @@ export async function initRelate(seed: Seed): Promise<EngineInfo> {
     worker.onmessage = (e: MessageEvent) => {
       if ((e.data as { type?: string }).type === "progress") {
         lastProgressAt = Date.now();
+        lastStage = (e.data as { stage?: string }).stage ?? lastStage;
         return;
       }
       const { id, ok, result, error } = e.data as { id: number; ok: boolean; result?: unknown; error?: string };
