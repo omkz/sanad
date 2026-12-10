@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import seedJson from "./data/seed.json";
 import { STRINGS } from "./i18n";
 import { opinionGloss, rankGloss } from "./gloss";
-import { checkHadith, initRelate, relateCounts } from "./relate";
+import { checkHadith, influenceRelate, initRelate, relateCounts } from "./relate";
 import {
   commonNarrators,
   differingWords,
@@ -18,7 +18,8 @@ import type { Hadith, HadithReport, Lang, Narrator, Seed } from "./types";
 const seed = seedJson as unknown as Seed;
 const byId = new Map(seed.narrators.map((n) => [n.id, n]));
 
-function rankClass(rotba: number): string {
+function rankClass(rotba: number | null): string {
+  if (rotba == null) return "ungraded";
   if (rotba >= 6) return "weak";
   if (rotba >= 4) return "mid";
   return "strong";
@@ -68,7 +69,7 @@ function ChainView({
               <span className="narrator-name" dir="auto">{displayName(n, lang)}</span>
               {lang === "en" && n.latin && <span className="narrator-arabic" dir="auto">{n.shortName || n.name}</span>}
               <span className="narrator-meta">
-                {n.rank}
+                {n.rank || t.ungradedCount}
                 {rankGloss(n.rank, lang) ? ` (${rankGloss(n.rank, lang)})` : ""} · {n.born ?? "?"}–{n.died ?? "?"} H
               </span>
             </button>
@@ -201,7 +202,13 @@ export default function App() {
     if (!hadith || !report) return "";
     const best = report.chains[0];
     const verdict =
-      best?.verdict === "intact" ? t.summaryIntact : best?.verdict === "weak" ? t.summaryWeak : t.summaryBroken;
+      best?.verdict === "intact"
+        ? best.ungraded.length > 0
+          ? `${t.summaryIntactUngraded} (${best.ungraded.length} ${t.ungradedCount})`
+          : t.summaryIntact
+        : best?.verdict === "weak"
+          ? t.summaryWeak
+          : t.summaryBroken;
     const w = best?.weakest;
     const weak = w
       ? ` ${t.weakest}: ${displayName(w, lang)} (${w.rank}${rankGloss(w.rank, lang) ? ` — ${rankGloss(w.rank, lang)}` : ""}).`
@@ -334,6 +341,11 @@ export default function App() {
                       {c.impossible.map((x, j) => (
                         <span key={j}> · {t.impossible}: {displayName(x.student, lang)} {t.bornAfter} ({displayName(x.teacher, lang)}, {t.died} {x.teacher.died} H)</span>
                       ))}
+                      {c.ungraded.length > 0 && (
+                        <div className="report-note">
+                          {c.ungraded.length} {t.ungradedNote}
+                        </div>
+                      )}
                       {c.hasBreakMarker && <div className="report-note">{t.breakMarker}</div>}
                       {c.hasSuspension && <div className="report-note">{t.suspension}</div>}
                       {c.tightMeetings.map((x, j) => (
@@ -437,7 +449,9 @@ export default function App() {
               </p>
               {hadith &&
                 (() => {
-                  const inf = narratorInfluence(seed.hadiths, hadith.clusterId, narrator.id);
+                  const inf =
+                    influenceRelate(hadith.clusterId, narrator.id) ??
+                    narratorInfluence(seed.hadiths, hadith.clusterId, narrator.id);
                   return (
                     <div className="influence">
                       <h4>{t.influence}</h4>

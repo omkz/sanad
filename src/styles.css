@@ -58,6 +58,8 @@ footer { margin-top: 22px; color: var(--muted); font-size: 14px; line-height: 1.
 .timeline figcaption { font-weight: bold; margin-bottom: 6px; }
 .timeline svg { width: 100%; height: auto; }
 .timeline .life.strong { fill: var(--strong); } .timeline .life.mid { fill: var(--mid); } .timeline .life.weak { fill: var(--weak); }
+.timeline .life.ungraded { fill: #9ca3af; }
+.narrator.ungraded { border-color: #9ca3af; background: #f9fafb; }
 .timeline .life.estimated { opacity: .45; }
 .timeline .life-years { fill: var(--muted); }
 .influence { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 10px 0; }
