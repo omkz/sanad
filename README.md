@@ -51,10 +51,19 @@ highlight this hadith's own chain or the weak routes. Tapping a
 narrator highlights his routes and opens his record in a side drawer
 (a bottom sheet on phones). The diagram is laid out with ELK's
 layered algorithm (loaded only when the map opens), each narrator's
-generation pinned so the Companion-to-compiler order holds while
-orthogonal, bundled edges keep crossings down.
+generation pinned so the Companion-to-compiler order holds. Dense
+generations wrap into stacked sub-rows inside their generation band
+instead of stretching the canvas sideways — Bukhari 1's widest
+generation holds 22 narrators, and the whole map now spans about
+1,830 × 1,240 units instead of 4,035 × 970 — with the branches
+balanced by total width either side of the spine. Edges route
+orthogonally through the gaps between sub-rows, bundled per student
+and threaded through clear gutters so no line ever passes through a
+narrator box: on Bukhari 1's family that is 14 line crossings and
+zero overlaps across all 69 recorded edges, checked by tests along
+with Playwright screenshots of the map on desktop and mobile.
 
-![Routes map for Sahih al-Bukhari 1's family](screenshots/sanad-routes-map-bukhari1.svg)
+![Routes map for Sahih al-Bukhari 1's family](screenshots/sanad-routes-map.png)
 
 ## Run it yourself
 
