@@ -45,11 +45,16 @@ route passes through, the common links scholars call the madar, sit
 ringed on a centre spine with the branches balanced either side. For
 Sahih al-Bukhari 1 the map shows all 34 routes converging on Yahya
 ibn Sa'id before fanning out to al-Bukhari, Muslim, al-Tirmidhi, and
-the rest. It opens focused on that spine at a readable zoom; drag to
-pan, scroll or pinch to zoom, fit or reset from the toolbar, and
-highlight this hadith's own chain or the weak routes. Tapping a
-narrator highlights his routes and opens his record in a side drawer
-(a bottom sheet on phones). The diagram is laid out with ELK's
+the rest. It opens on an overview of the whole network at a zoom
+where the names stay readable — on narrow screens it frames the
+source, the spine, and the first fan-out instead of shrinking the
+map to fit — with a Focus spine button for a close look at the
+common links. Drag to pan, scroll or pinch to zoom, fit or reset
+from the toolbar, and highlight this hadith's own chain or the weak
+routes; inactive routes stay visible under a highlight so the rest
+of the network never disappears. Tapping a narrator highlights his
+routes and opens his record in a side drawer (a bottom sheet on
+phones), and the view recentres around the drawer. The diagram is laid out with ELK's
 layered algorithm (loaded only when the map opens), each narrator's
 generation pinned so the Companion-to-compiler order holds. Dense
 generations wrap into stacked sub-rows inside their generation band
