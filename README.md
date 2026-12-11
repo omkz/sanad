@@ -44,7 +44,10 @@ Narrators every route passes through — the common links scholars
 call the madar — are ringed. For Sahih al-Bukhari 1 the map shows all
 34 routes converging on Yahya ibn Sa'id before fanning out to
 al-Bukhari, Muslim, al-Tirmidhi, and the rest. Tapping a narrator
-highlights his routes and opens his record.
+highlights his routes and opens his record. The diagram is laid out
+with ELK's layered algorithm (loaded only when the map opens), each
+narrator's generation pinned so the Companion-to-compiler order
+holds while edge crossings are minimized; zoom controls are built in.
 
 ![Routes map for Sahih al-Bukhari 1's family](screenshots/sanad-routes-map.png)
 
@@ -57,6 +60,18 @@ npm test
 npm run dev
 npm run build
 ```
+
+The MCP server runs over stdio, from the repo root:
+
+```bash
+node scripts/mcp-server.mjs
+```
+
+Point any MCP client at that command. It opens `data/sanad.rl`
+directly and refuses to start if the store does not match the
+integrity manifest. Tools: `check_hadith`, `narrator_profile`,
+`compare_chains`, `graph_stats`, `verify_paste`,
+`narrator_influence`.
 
 ## How Relate is used
 
