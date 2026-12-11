@@ -141,36 +141,21 @@ function RoutesMap({
 
   useEffect(() => {
     const el = scrollRef.current;
-    if (layout && el) {
+    if (layout && el && zoom != null) {
       // Center on the common-link spine, not the content middle:
-      // ELK may place the spine off-center.
-      const z = zoom ?? 1;
+      // ELK may place the spine off-center. Runs after the zoomed
+      // size is committed, so the scroll position sticks.
       const spine = dag.nodes.filter((n) => n.isCommonLink);
       const spineX = spine.length
         ? spine.reduce((a, n) => a + (layout.pos.get(n.id)?.x ?? 0) + (layout.pos.get(n.id)?.w ?? 0) / 2, 0) / spine.length
         : layout.width / 2;
-      el.scrollLeft = Math.max(0, spineX * z - el.clientWidth / 2);
+      el.scrollLeft = Math.max(0, spineX * zoom - el.clientWidth / 2);
     }
-    // Center once per layout; zoom changes keep the user's position.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layout]);
+  }, [layout, zoom, dag]);
 
   if (!layout) return <p className="routes-map-loading">…</p>;
   const zoomLevel = zoom ?? 1;
-  const applyZoom = (next: number) => {
-    setZoom(next);
-    // Keep the spine in view after zooming (zooming from Fit would
-    // otherwise land on the diagram's blank top-left).
-    requestAnimationFrame(() => {
-      const el = scrollRef.current;
-      if (!el) return;
-      const spine = dag.nodes.filter((n) => n.isCommonLink);
-      const spineX = spine.length
-        ? spine.reduce((a, n) => a + (layout.pos.get(n.id)?.x ?? 0) + (layout.pos.get(n.id)?.w ?? 0) / 2, 0) / spine.length
-        : layout.width / 2;
-      el.scrollLeft = Math.max(0, spineX * next - el.clientWidth / 2);
-    });
-  };
+  const applyZoom = (next: number) => setZoom(next); // spine re-centering happens in the zoom effect
   return (
     <div className="routes-map">
       <p className="routes-map-hint">{t.routesMapHint}</p>
