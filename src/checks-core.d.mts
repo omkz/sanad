@@ -54,9 +54,44 @@ export const CYPHER: {
   studentsOf: string;
   hadithsOfNarrator: string;
   clusterSiblings: string;
+  familyChains: string;
   chainCount: string;
   cleanCountRows: string;
 };
+
+export interface FamilyDagNode {
+  id: number;
+  name: string;
+  shortName: string;
+  latin: string | null;
+  rotba: number | null;
+  born: number | null;
+  died: number | null;
+  routesThrough: number;
+  chainIndexes: number[];
+  inCurrent: boolean;
+  firstSeen: number;
+  depth: number;
+  isCommonLink: boolean;
+}
+export interface FamilyDagEdge {
+  from: number;
+  to: number;
+  count: number;
+  inCurrent: boolean;
+  chainIndexes: number[];
+}
+export interface FamilyDag {
+  totalRoutes: number;
+  nodes: FamilyDagNode[];
+  edges: FamilyDagEdge[];
+  chainEdges: string[][];
+}
+export function buildFamilyDag(
+  chains: { bhid: string; chain: number[] }[],
+  byId: Map<number, Narrator>,
+  currentBhid: string
+): FamilyDag;
 
 export function seedVersion(seed: Seed): string;
 export function shouldReseed(storedVersion: string | null, currentVersion: string): boolean;

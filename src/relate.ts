@@ -12,6 +12,7 @@ import type {
 } from "./types";
 import {
   CYPHER,
+  buildFamilyDag,
   chainId,
   checkChain,
   checksumOk,
@@ -22,6 +23,7 @@ import {
   shouldReseed,
   verdictFromParts,
   type DataManifest,
+  type FamilyDag,
   type TextIndex,
 } from "./checks-core.mjs";
 import { SEED_VERSION } from "./data-version";
@@ -586,6 +588,36 @@ export async function pasteCandidates(pasted: string): Promise<PasteCandidate[]>
     if (stub) out.push({ stub, score: m.score, matchedWords: m.matchedWords });
   }
   return out;
+}
+
+/** The routes map data: every recorded chain of the hadith's family,
+ *  merged into one DAG. With an engine up the chains come from Chain
+ *  LINK rows in the graph; the fallback merges the seed's chains with
+ *  the same builder, so both paths draw the same map. */
+export async function getFamilyDag(clusterId: string, currentBhid: string): Promise<FamilyDag> {
+  if (engineUp()) {
+    try {
+      const rows = await q(CYPHER.familyChains, { c: clusterId });
+      const byId = new Map<number, Narrator>();
+      const chainMap = new Map<string, { bhid: string; chain: number[] }>();
+      for (const r of rows) {
+        const id = Number(r.id);
+        if (!byId.has(id)) byId.set(id, narratorFromRow(r));
+        const cid = String(r.cid);
+        if (!chainMap.has(cid)) chainMap.set(cid, { bhid: String(r.bhid), chain: [] });
+        chainMap.get(cid)!.chain.push(id);
+      }
+      return buildFamilyDag([...chainMap.values()], byId, currentBhid);
+    } catch {
+      // fall through to the seed builder below
+    }
+  }
+  const seed = await fetchSeed();
+  const byId = new Map(seed.narrators.map((n) => [n.id, n]));
+  const chains = seed.hadiths
+    .filter((h) => h.clusterId === clusterId)
+    .flatMap((h) => h.chains.map((chain) => ({ bhid: h.bhid, chain })));
+  return buildFamilyDag(chains, byId, currentBhid);
 }
 
 /** Run the chain checks. With an engine up, every part of the verdict

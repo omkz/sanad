@@ -182,6 +182,92 @@ export function searchIndexCandidates(index, needle) {
   return { mode: exact ? "exact" : "verify", bhids };
 }
 
+/** Merge every recorded chain of one hadith family (cluster) into a
+ *  single DAG for the routes map. Edges exist only where a recorded
+ *  chain actually has the teacher→student adjacency; a source break or
+ *  suspension marker cuts the chain, so no edge is drawn across it.
+ *  Depth is the longest path from a source (a narrator nobody in the
+ *  family taught), which puts Companions at the top and compilers at
+ *  the bottom. A common link (madar) is a narrator every route of the
+ *  family passes through. Layout order is deterministic: by depth,
+ *  then first appearance across the family's chains. */
+export function buildFamilyDag(chains, byId, currentBhid) {
+  const totalRoutes = chains.length;
+  const nodeInfo = new Map();
+  const edgeMap = new Map();
+  const chainEdges = [];
+  const ensureNode = (id) => {
+    if (!nodeInfo.has(id)) {
+      const n = byId.get(id) ?? { id, name: String(id), shortName: String(id), latin: null, rotba: null, born: null, died: null };
+      nodeInfo.set(id, {
+        id,
+        name: n.name,
+        shortName: n.shortName ?? n.name,
+        latin: n.latin ?? null,
+        rotba: n.rotba ?? null,
+        born: n.born ?? null,
+        died: n.died ?? null,
+        routesThrough: 0,
+        chainIndexes: [],
+        inCurrent: false,
+        firstSeen: Number.POSITIVE_INFINITY,
+      });
+    }
+    return nodeInfo.get(id);
+  };
+  chains.forEach((c, ci) => {
+    const seenInChain = new Set();
+    const edgesHere = [];
+    let prev = null;
+    c.chain.forEach((id, pos) => {
+      if (id === BREAK_MARKER || id === SUSPENSION_MARKER) {
+        prev = null;
+        return;
+      }
+      const node = ensureNode(id);
+      node.firstSeen = Math.min(node.firstSeen, ci * 1000 + pos);
+      if (!seenInChain.has(id)) {
+        seenInChain.add(id);
+        node.routesThrough++;
+        node.chainIndexes.push(ci);
+      }
+      if (c.bhid === currentBhid) node.inCurrent = true;
+      if (prev !== null) {
+        const key = `${prev}->${id}`;
+        if (!edgeMap.has(key)) edgeMap.set(key, { from: prev, to: id, count: 0, inCurrent: false, chainIndexes: [] });
+        const e = edgeMap.get(key);
+        e.count++;
+        e.chainIndexes.push(ci);
+        if (c.bhid === currentBhid) e.inCurrent = true;
+        edgesHere.push(key);
+      }
+      prev = id;
+    });
+    chainEdges.push(edgesHere);
+  });
+  const edges = [...edgeMap.values()];
+  // Longest-path depth from sources, over family edges only.
+  const depth = new Map([...nodeInfo.keys()].map((id) => [id, 0]));
+  for (let iter = 0; iter < nodeInfo.size; iter++) {
+    let changed = false;
+    for (const e of edges) {
+      if (depth.get(e.to) < depth.get(e.from) + 1) {
+        depth.set(e.to, depth.get(e.from) + 1);
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+  const nodes = [...nodeInfo.values()].map((n) => ({
+    ...n,
+    depth: depth.get(n.id),
+    isCommonLink: totalRoutes > 1 && n.routesThrough === totalRoutes,
+  }));
+  nodes.sort((a, b) => a.depth - b.depth || a.firstSeen - b.firstSeen || a.id - b.id);
+  edges.sort((a, b) => a.from - b.from || a.to - b.to);
+  return { totalRoutes, nodes, edges, chainEdges };
+}
+
 /** Data-integrity manifest helpers. The manifest (written by
  *  scripts/build-data.mjs) pins one data version and a SHA-256 per
  *  artifact; seed, texts, index, cluster files, and the store must all
@@ -293,6 +379,11 @@ export const CYPHER = {
     `MATCH (h:Hadith {clusterId: $c}) OPTIONAL MATCH (h)-[:HAS_CHAIN]->(ch:Chain)
      RETURN h.bhid AS bhid, h.book AS book, h.number AS number, h.grade AS grade, count(ch) AS chains
      ORDER BY h.book, h.number`,
+  familyChains:
+    `MATCH (h:Hadith {clusterId: $c})-[:HAS_CHAIN]->(ch:Chain)-[l:LINK]->(n:Narrator)
+     RETURN h.bhid AS bhid, ch.id AS cid, l.pos AS pos, n.id AS id, n.name AS name,
+            n.shortName AS shortName, n.latin AS latin, n.rotba AS rotba, n.born AS born, n.died AS died
+     ORDER BY cid, pos`,
   chainCount:
     `MATCH (c:Chain) RETURN count(c) AS n`,
   cleanCountRows:
