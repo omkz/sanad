@@ -33,6 +33,7 @@ export interface Influence {
 }
 export function narratorInfluence(hadiths: Hadith[], clusterId: string, narratorId: number): Influence;
 export function narratorSourceUrl(id: number): string;
+export function hadithSourceUrl(bhid: string): string;
 export function chainId(bhid: string, index: number): string;
 
 export const CYPHER: {

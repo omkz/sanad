@@ -304,6 +304,10 @@ export function narratorSourceUrl(id) {
   return `https://hadith.adhamzahran.com/#view=narrator&id=${id}`;
 }
 
+export function hadithSourceUrl(bhid) {
+  return `https://hadith.adhamzahran.com/#view=hadith&bhid=${bhid}`;
+}
+
 export function chainId(bhid, index) {
   return `${bhid}#${index}`;
 }

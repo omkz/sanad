@@ -17,7 +17,7 @@ import {
   type EnginePath,
   type PasteCandidate,
 } from "./relate";
-import { commonNarrators, differingWords, gradeLabel, hadithTitle, matchStrength, narratorSourceUrl, type FamilyDag } from "./checks";
+import { commonNarrators, differingWords, gradeLabel, hadithSourceUrl, hadithTitle, matchStrength, narratorSourceUrl, type FamilyDag } from "./checks";
 import { RoutesMapModal } from "./RoutesMap";
 import { SEED_VERSION } from "./data-version";
 import type { GraphCounts, HadithDetail, HadithReport, HadithStub, Lang, Narrator, NarratorDetail } from "./types";
@@ -562,7 +562,10 @@ export default function App() {
                   </p>
                   <p className="report-note">{t.chainVsAuthenticity}</p>
                   <p className="report-sources">
-                    {t.sourcesLine}: {hadithTitle(detail)} (Jawami' al-Kalim #{detail.bhid})
+                    {t.sourcesLine}:{" "}
+                    <a href={hadithSourceUrl(detail.bhid)} target="_blank" rel="noreferrer">
+                      {hadithTitle(detail)} (Jawami' al-Kalim #{detail.bhid})
+                    </a>
                     {report.chains[0]?.weakest && (
                       <>
                         {" · "}
