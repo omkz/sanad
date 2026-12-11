@@ -478,7 +478,7 @@ export function RoutesMapModal({
                     <g key={row.depth}>
                       <line x1={8} x2={layout.width - 8} y1={row.y - 14} y2={row.y - 14} className="map-genline" />
                       <text x={12} y={row.y - 19} className="map-genlabel">
-                        {i === 0 ? t.genSource : i === layout.rows.length - 1 ? t.genCompiler : t.genLabel(row.depth + 1)}
+                        {i === 0 ? t.genSource : t.genLabel(row.depth + 1)}
                       </text>
                       {row.subRowYs.slice(1).map((sy) => (
                         <line key={sy} x1={8} x2={layout.width - 8} y1={sy - 8} y2={sy - 8} className="map-subline" />
