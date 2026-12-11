@@ -54,7 +54,11 @@ from the toolbar, and highlight this hadith's own chain or the weak
 routes; inactive routes stay visible under a highlight so the rest
 of the network never disappears. Tapping a narrator highlights his
 routes and opens his record in a side drawer (a bottom sheet on
-phones), and the view recentres around the drawer. The diagram is laid out with ELK's
+phones), and the view recentres around the drawer. Highlighting
+never invents or hides a relationship: the active chain stays teal
+at full strength, other routes dim to about a third opacity but
+remain traceable, weak or broken routes turn red when the weak-route
+filter is on, and common links keep their gold ring in every state. The diagram is laid out with ELK's
 layered algorithm (loaded only when the map opens), each narrator's
 generation pinned so the Companion-to-compiler order holds. Dense
 generations wrap into stacked sub-rows inside their generation band
@@ -70,12 +74,18 @@ with Playwright screenshots of the map on desktop and mobile.
 
 ![Routes map for Sahih al-Bukhari 1's family](screenshots/sanad-routes-map.png)
 
+On a phone the same map opens fullscreen, framed from the source
+down the spine, with the narrator record as a bottom sheet:
+
+![Routes map on a phone](screenshots/sanad-routes-map-mobile.png)
+
 ## Run it yourself
 
 ```bash
 npm install
 npm run data    # rebuild data/seed.json + data/sanad.rl from open sources
 npm test
+npm run test:visual   # Playwright screenshots of the routes map (needs: npx playwright install chromium)
 npm run dev
 npm run build
 ```
