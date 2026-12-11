@@ -102,3 +102,5 @@ footer { margin-top: 22px; color: var(--muted); font-size: 14px; line-height: 1.
 .map-name { font-size: 12.5px; fill: var(--ink); font-family: Georgia, "Times New Roman", serif; }
 .map-name-ar { font-size: 11px; fill: var(--muted); }
 .routes-map-loading { color: var(--muted); }
+.zoom-controls { display: inline-flex; gap: 6px; margin-left: auto; }
+.zoom-controls button { font: inherit; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; }

@@ -18,6 +18,7 @@ import {
   type PasteCandidate,
 } from "./relate";
 import { commonNarrators, differingWords, gradeLabel, hadithTitle, matchStrength, narratorSourceUrl, type FamilyDag } from "./checks";
+import { layoutFamilyDag, type MapLayout } from "./routes-layout";
 import type { GraphCounts, HadithDetail, HadithReport, HadithStub, Lang, Narrator, NarratorDetail } from "./types";
 
 const SOURCES = [
@@ -104,6 +105,9 @@ function RoutesMap({
   const t = STRINGS[lang];
   const [hoverId, setHoverId] = useState<number | null>(null);
   const [lockedId, setLockedId] = useState<number | null>(null);
+  const [layout, setLayout] = useState<MapLayout | null>(null);
+  const [zoom, setZoom] = useState<number | null>(0.6); // null = fit width
+  const scrollRef = useMemo(() => ({ current: null as HTMLDivElement | null }), []);
   const activeId = hoverId ?? lockedId;
   const activeChains = useMemo(() => {
     if (activeId == null) return null;
@@ -111,32 +115,23 @@ function RoutesMap({
     return node ? new Set(node.chainIndexes) : null;
   }, [dag, activeId]);
 
-  const layout = useMemo(() => {
-    const label = (n: FamilyDag["nodes"][number]) => (lang === "en" && n.latin ? n.latin : n.shortName);
+  const label = (n: FamilyDag["nodes"][number]) => (lang === "en" && n.latin ? n.latin : n.shortName);
+  useEffect(() => {
+    let alive = true;
     const widthOf = (n: FamilyDag["nodes"][number]) => Math.min(200, Math.max(96, label(n).length * 6.4 + 18));
-    const rows = new Map<number, FamilyDag["nodes"]>();
-    for (const n of dag.nodes) {
-      if (!rows.has(n.depth)) rows.set(n.depth, []);
-      rows.get(n.depth)!.push(n);
-    }
-    const gap = 14;
-    const rowHeight = 78;
-    let width = 640;
-    for (const row of rows.values()) {
-      width = Math.max(width, row.reduce((a, n) => a + widthOf(n), 0) + gap * (row.length - 1) + 24);
-    }
-    const pos = new Map<number, { x: number; y: number; w: number }>();
-    for (const [depth, row] of [...rows.entries()].sort((a, b) => a[0] - b[0])) {
-      const total = row.reduce((a, n) => a + widthOf(n), 0) + gap * (row.length - 1);
-      let x = (width - total) / 2;
-      for (const n of row) {
-        const w = widthOf(n);
-        pos.set(n.id, { x, y: depth * rowHeight + 10, w });
-        x += w + gap;
-      }
-    }
-    const height = (Math.max(...rows.keys()) + 1) * rowHeight + 16;
-    return { pos, width, height, label };
+    layoutFamilyDag(dag, widthOf).then((l) => {
+      if (alive) setLayout(l);
+    });
+    // Start scrolled to the middle so the common-link spine is in view.
+    requestAnimationFrame(() => {
+      const el = scrollRef.current;
+      if (el) el.scrollLeft = Math.max(0, (el.scrollWidth - el.clientWidth) / 2);
+    });
+    return () => {
+      alive = false;
+    };
+    // label depends on lang only; dag identity covers the rest
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dag, lang]);
 
   const edgeLit = (e: FamilyDag["edges"][number]) =>
@@ -144,6 +139,13 @@ function RoutesMap({
   const nodeLit = (n: FamilyDag["nodes"][number]) =>
     !activeChains || n.chainIndexes.some((ci) => activeChains.has(ci));
 
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (layout && el) el.scrollLeft = Math.max(0, (el.scrollWidth - el.clientWidth) / 2);
+  }, [layout]);
+
+  if (!layout) return <p className="routes-map-loading">…</p>;
+  const zoomLevel = zoom ?? 1;
   return (
     <div className="routes-map">
       <p className="routes-map-hint">{t.routesMapHint}</p>
@@ -151,29 +153,33 @@ function RoutesMap({
         <span>{t.routesCount(dag.totalRoutes)}</span>
         <span className="legend-common">{t.madarLabel}</span>
         <span className="legend-main">{t.mainPath}</span>
+        <span className="zoom-controls">
+          <button aria-label="Zoom out" onClick={() => setZoom(Math.max(0.2, zoomLevel / 1.25))}>−</button>
+          <button aria-label="Zoom in" onClick={() => setZoom(Math.min(3, zoomLevel * 1.25))}>+</button>
+          <button onClick={() => setZoom(null)}>{t.fitView}</button>
+        </span>
         {lockedId != null && (
           <button onClick={() => setLockedId(null)}>{t.resetHighlight}</button>
         )}
       </div>
-      <div className="routes-map-scroll">
+      <div className="routes-map-scroll" ref={(el) => { scrollRef.current = el; }}>
         <svg
           viewBox={`0 0 ${layout.width} ${layout.height}`}
-          style={{ minWidth: layout.width }}
+          style={
+            zoom == null
+              ? { width: "100%", height: "auto" }
+              : { width: layout.width * zoom, height: layout.height * zoom, maxWidth: "none" }
+          }
           role="img"
           aria-label={t.routesMap}
         >
           {dag.edges.map((e) => {
-            const a = layout.pos.get(e.from)!;
-            const b = layout.pos.get(e.to)!;
-            const x1 = a.x + a.w / 2;
-            const y1 = a.y + 40;
-            const x2 = b.x + b.w / 2;
-            const y2 = b.y;
-            const midY = (y1 + y2) / 2;
+            const d = layout.edgePaths.get(`${e.from}-${e.to}`);
+            if (!d) return null;
             return (
               <path
                 key={`${e.from}-${e.to}`}
-                d={`M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`}
+                d={d}
                 className={`map-edge${e.inCurrent ? " main" : ""}`}
                 strokeWidth={1 + 2.4 * Math.sqrt(e.count)}
                 opacity={edgeLit(e) ? 1 : 0.1}
@@ -212,11 +218,11 @@ function RoutesMap({
                   });
                 }}
               >
-                <title>{`${layout.label(n)} — ${t.routesThroughNode(n.routesThrough, dag.totalRoutes)}`}</title>
+                <title>{`${label(n)} — ${t.routesThroughNode(n.routesThrough, dag.totalRoutes)}`}</title>
                 {n.isCommonLink && <rect x={p.x - 3} y={p.y - 3} width={p.w + 6} height={46} rx={11} className="map-ring" />}
                 <rect x={p.x} y={p.y} width={p.w} height={40} rx={8} className="map-box" />
                 <text x={p.x + p.w / 2} y={p.y + 17} textAnchor="middle" className="map-name">
-                  {layout.label(n)}
+                  {label(n)}
                 </text>
                 {lang === "en" && n.latin && (
                   <text x={p.x + p.w / 2} y={p.y + 32} textAnchor="middle" className="map-name-ar" lang="ar">
@@ -247,13 +253,14 @@ function Timeline({ narrators, lang }: { narrators: Narrator[]; lang: Lang }) {
       <svg viewBox={`0 0 ${W} ${people.length * rowH + 8}`} role="img">
         {people.map((n, i) => {
           const born = n.born ?? n.died! - 60;
-          const x1 = ((born - min) / span) * (W - 190) + 180;
-          const x2 = ((n.died! - min) / span) * (W - 190) + 180;
+          const x1 = ((born - min) / span) * (W - 270) + 180;
+          const x2 = ((n.died! - min) / span) * (W - 270) + 180;
           const y = i * rowH + 6;
+          const name = displayName(n, lang);
           return (
             <g key={n.id}>
               <text x={0} y={y + 13} fontSize={12}>
-                {displayName(n, lang).slice(0, 26)}
+                {name.length > 26 ? `${name.slice(0, 25)}…` : name}
               </text>
               <rect
                 x={x1}
