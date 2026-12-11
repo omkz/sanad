@@ -18,7 +18,7 @@ import {
   type PasteCandidate,
 } from "./relate";
 import { commonNarrators, differingWords, gradeLabel, hadithTitle, matchStrength, narratorSourceUrl, type FamilyDag } from "./checks";
-import { layoutFamilyDag, type MapLayout } from "./routes-layout";
+import { RoutesMapModal } from "./RoutesMap";
 import type { GraphCounts, HadithDetail, HadithReport, HadithStub, Lang, Narrator, NarratorDetail } from "./types";
 
 const SOURCES = [
@@ -86,168 +86,6 @@ function ChainView({
   );
 }
 
-/** Routes map: every recorded chain of the family merged into one DAG.
- *  Rows are generations (longest path from a Companion), edge thickness
- *  grows with the number of routes through it, common links carry a
- *  ring, and the open hadith's own chain is the highlighted main path.
- *  Hovering or tapping a narrator highlights the routes through him. */
-function RoutesMap({
-  dag,
-  lang,
-  selectedId,
-  onSelect,
-}: {
-  dag: FamilyDag;
-  lang: Lang;
-  selectedId: number | null;
-  onSelect: (n: Narrator) => void;
-}) {
-  const t = STRINGS[lang];
-  const [hoverId, setHoverId] = useState<number | null>(null);
-  const [lockedId, setLockedId] = useState<number | null>(null);
-  const [layout, setLayout] = useState<MapLayout | null>(null);
-  const [zoom, setZoom] = useState<number | null>(0.6); // null = fit width
-  const scrollRef = useMemo(() => ({ current: null as HTMLDivElement | null }), []);
-  const activeId = hoverId ?? lockedId;
-  const activeChains = useMemo(() => {
-    if (activeId == null) return null;
-    const node = dag.nodes.find((n) => n.id === activeId);
-    return node ? new Set(node.chainIndexes) : null;
-  }, [dag, activeId]);
-
-  const label = (n: FamilyDag["nodes"][number]) => (lang === "en" && n.latin ? n.latin : n.shortName);
-  useEffect(() => {
-    let alive = true;
-    const widthOf = (n: FamilyDag["nodes"][number]) => Math.min(200, Math.max(96, label(n).length * 6.4 + 18));
-    layoutFamilyDag(dag, widthOf).then((l) => {
-      if (alive) setLayout(l);
-    });
-    // Start scrolled to the middle so the common-link spine is in view.
-    requestAnimationFrame(() => {
-      const el = scrollRef.current;
-      if (el) el.scrollLeft = Math.max(0, (el.scrollWidth - el.clientWidth) / 2);
-    });
-    return () => {
-      alive = false;
-    };
-    // label depends on lang only; dag identity covers the rest
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dag, lang]);
-
-  const edgeLit = (e: FamilyDag["edges"][number]) =>
-    !activeChains || e.chainIndexes.some((ci) => activeChains.has(ci));
-  const nodeLit = (n: FamilyDag["nodes"][number]) =>
-    !activeChains || n.chainIndexes.some((ci) => activeChains.has(ci));
-
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (layout && el && zoom != null) {
-      // Center on the common-link spine, not the content middle:
-      // ELK may place the spine off-center. Runs after the zoomed
-      // size is committed, so the scroll position sticks.
-      const spine = dag.nodes.filter((n) => n.isCommonLink);
-      const spineX = spine.length
-        ? spine.reduce((a, n) => a + (layout.pos.get(n.id)?.x ?? 0) + (layout.pos.get(n.id)?.w ?? 0) / 2, 0) / spine.length
-        : layout.width / 2;
-      el.scrollLeft = Math.max(0, spineX * zoom - el.clientWidth / 2);
-    }
-  }, [layout, zoom, dag]);
-
-  if (!layout) return <p className="routes-map-loading">…</p>;
-  const zoomLevel = zoom ?? 1;
-  const applyZoom = (next: number) => setZoom(next); // spine re-centering happens in the zoom effect
-  return (
-    <div className="routes-map">
-      <p className="routes-map-hint">{t.routesMapHint}</p>
-      <div className="routes-map-bar">
-        <span>{t.routesCount(dag.totalRoutes)}</span>
-        <span className="legend-common">{t.madarLabel}</span>
-        <span className="legend-main">{t.mainPath}</span>
-        <span className="zoom-controls">
-          <button aria-label="Zoom out" onClick={() => applyZoom(Math.max(0.2, zoomLevel / 1.25))}>−</button>
-          <button aria-label="Zoom in" onClick={() => applyZoom(Math.min(3, zoomLevel * 1.25))}>+</button>
-          <button onClick={() => setZoom(null)}>{t.fitView}</button>
-        </span>
-        {lockedId != null && (
-          <button onClick={() => setLockedId(null)}>{t.resetHighlight}</button>
-        )}
-      </div>
-      <div className="routes-map-scroll" ref={(el) => { scrollRef.current = el; }}>
-        <svg
-          viewBox={`0 0 ${layout.width} ${layout.height}`}
-          style={
-            zoom == null
-              ? { width: "100%", height: "auto" }
-              : { width: layout.width * zoom, height: layout.height * zoom, maxWidth: "none" }
-          }
-          role="img"
-          aria-label={t.routesMap}
-        >
-          {dag.edges.map((e) => {
-            const d = layout.edgePaths.get(`${e.from}-${e.to}`);
-            if (!d) return null;
-            return (
-              <path
-                key={`${e.from}-${e.to}`}
-                d={d}
-                className={`map-edge${e.inCurrent ? " main" : ""}`}
-                strokeWidth={1 + 2.4 * Math.sqrt(e.count)}
-                opacity={edgeLit(e) ? 1 : 0.1}
-              />
-            );
-          })}
-          {dag.nodes.map((n) => {
-            const p = layout.pos.get(n.id)!;
-            const cls = [
-              "map-node",
-              rankClass(n.rotba),
-              n.isCommonLink ? "common" : "",
-              n.inCurrent ? "current" : "",
-              selectedId === n.id ? "selected" : "",
-            ].join(" ");
-            return (
-              <g
-                key={n.id}
-                className={cls}
-                opacity={nodeLit(n) ? 1 : 0.25}
-                onMouseEnter={() => setHoverId(n.id)}
-                onMouseLeave={() => setHoverId(null)}
-                onClick={() => {
-                  setLockedId(lockedId === n.id ? null : n.id);
-                  onSelect({
-                    id: n.id,
-                    name: n.name,
-                    shortName: n.shortName,
-                    latin: n.latin ?? undefined,
-                    rank: "",
-                    rotba: n.rotba,
-                    born: n.born,
-                    died: n.died,
-                    place: "",
-                    opinions: [],
-                  });
-                }}
-              >
-                <title>{`${label(n)} — ${t.routesThroughNode(n.routesThrough, dag.totalRoutes)}`}</title>
-                {n.isCommonLink && <rect x={p.x - 3} y={p.y - 3} width={p.w + 6} height={46} rx={11} className="map-ring" />}
-                <rect x={p.x} y={p.y} width={p.w} height={40} rx={8} className="map-box" />
-                <text x={p.x + p.w / 2} y={p.y + 17} textAnchor="middle" className="map-name">
-                  {label(n)}
-                </text>
-                {lang === "en" && n.latin && (
-                  <text x={p.x + p.w / 2} y={p.y + 32} textAnchor="middle" className="map-name-ar" lang="ar">
-                    {n.shortName}
-                  </text>
-                )}
-              </g>
-            );
-          })}
-        </svg>
-      </div>
-    </div>
-  );
-}
-
 function Timeline({ narrators, lang }: { narrators: Narrator[]; lang: Lang }) {
   const t = STRINGS[lang];
   const people = narrators.filter((n) => n.id !== 30000 && n.id !== 30001 && n.died != null);
@@ -308,7 +146,7 @@ export default function App() {
   const [narrator, setNarrator] = useState<Narrator | null>(null);
   const [narratorDetail, setNarratorDetail] = useState<NarratorDetail | null>(null);
   const [influence, setInfluence] = useState<{ routesTotal: number; routesThrough: number; routesSurviving: number; corpusRoutes: number } | null>(null);
-  const [view, setView] = useState<"chain" | "map">("chain");
+  const [mapOpen, setMapOpen] = useState(false);
   const [familyDag, setFamilyDag] = useState<FamilyDag | null>(null);
   const [copied, setCopied] = useState(false);
   const [pasted, setPasted] = useState("");
@@ -347,6 +185,7 @@ export default function App() {
     setCompareDetail(null);
     setNarrator(null);
     setNarratorDetail(null);
+    setMapOpen(false);
     const url = new URL(location.href);
     url.searchParams.set("h", bhid);
     history.replaceState(null, "", url);
@@ -382,14 +221,14 @@ export default function App() {
 
   useEffect(() => {
     let alive = true;
-    if (view !== "map" || !detail) return;
+    if (!mapOpen || !detail) return;
     getFamilyDag(detail.clusterId, detail.bhid).then((dag) => {
       if (alive) setFamilyDag(dag);
     });
     return () => {
       alive = false;
     };
-  }, [view, detail]);
+  }, [mapOpen, detail]);
 
   useEffect(() => {
     let alive = true;
@@ -509,6 +348,71 @@ export default function App() {
 
   const translation = detail ? (lang === "id" ? detail.texts.indonesian : detail.texts.english) : "";
   const shownNarrator = narratorDetail?.narrator ?? narrator;
+  const totalRoutes = detail ? detail.chains.length + detail.siblings.reduce((a, s) => a + (s.chainCount ?? 0), 0) : 0;
+
+  const narratorPanelContent = shownNarrator ? (
+    <>
+      <h3 dir="auto">{displayName(shownNarrator, lang)}</h3>
+      {lang === "en" && shownNarrator.latin && <p dir="auto">{shownNarrator.name}</p>}
+      <p>
+        {shownNarrator.rank}
+        {rankGloss(shownNarrator.rank, lang) ? ` (${rankGloss(shownNarrator.rank, lang)})` : ""}
+      </p>
+      <p>{t.born}: {shownNarrator.born ?? t.unknown} H · {t.died}: {shownNarrator.died ?? t.unknown} H</p>
+      {shownNarrator.place && <p>{shownNarrator.place}</p>}
+      <p>
+        <a href={narratorSourceUrl(shownNarrator.id)} target="_blank" rel="noreferrer">
+          {t.narratorSource} (Jawami' al-Kalim)
+        </a>
+      </p>
+      {detail && influence && (
+        <div className="influence">
+          <h4>{t.influence}</h4>
+          <p>
+            {influence.routesThrough} / {influence.routesTotal} {t.routesTotal} ·{" "}
+            {influence.routesSurviving} {t.routesSurvive} · {influence.corpusRoutes}{" "}
+            {t.corpusRoutes}
+          </p>
+        </div>
+      )}
+      {shownNarrator.opinions && shownNarrator.opinions.length > 0 && (
+        <>
+          <h4>{t.verdicts}</h4>
+          <ul className="opinions">
+            {shownNarrator.opinions.map((o, i) => (
+              <li key={i}>
+                <span dir="auto">“{o.opinion}”</span>
+                {opinionGloss(o.opinion, lang) && (
+                  <span className="opinion-gloss"> ({opinionGloss(o.opinion, lang)})</span>
+                )}
+                {o.critic && <span className="critic"> — {o.critic}</span>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <h4>{t.teachers}</h4>
+      <ul>
+        {(narratorDetail?.teachers ?? []).map((n) => (
+          <li key={n.id}>{lang === "en" && n.latin ? n.latin : n.shortName || n.name}</li>
+        ))}
+      </ul>
+      <h4>{t.students}</h4>
+      <ul>
+        {(narratorDetail?.students ?? []).map((n) => (
+          <li key={n.id}>{lang === "en" && n.latin ? n.latin : n.shortName || n.name}</li>
+        ))}
+      </ul>
+      <h4>{t.narrated}</h4>
+      <ul>
+        {(narratorDetail?.hadiths ?? []).map((h) => (
+          <li key={h.bhid}>{hadithTitle(h)}</li>
+        ))}
+      </ul>
+    </>
+  ) : (
+    <p className="hint">{t.narratorHint}</p>
+  );
 
   return (
     <div className="app">
@@ -706,28 +610,18 @@ export default function App() {
               )}
 
               <h3>{t.chainOf}</h3>
-              <div className="view-toggle" role="tablist" aria-label={t.chainOf}>
-                <button role="tab" aria-selected={view === "chain"} className={view === "chain" ? "on" : ""} onClick={() => setView("chain")}>
-                  {t.chainView}
-                </button>
-                <button role="tab" aria-selected={view === "map"} className={view === "map" ? "on" : ""} onClick={() => setView("map")}>
-                  {t.routesMap}
+              <div className="chains">
+                <ChainView narrators={detail.chains[0]?.narrators ?? []} highlight={common} selected={narrator?.id ?? null} onSelect={setNarrator} lang={lang} />
+                {compareDetail && (
+                  <ChainView narrators={compareDetail.chains[0]?.narrators ?? []} highlight={common} selected={narrator?.id ?? null} onSelect={setNarrator} lang={lang} />
+                )}
+              </div>
+              <div className="explore-routes">
+                <p>{t.routesTeaser(totalRoutes)}</p>
+                <button className="primary" onClick={() => setMapOpen(true)}>
+                  {t.exploreRoutes} · {t.routesCount(totalRoutes)}
                 </button>
               </div>
-              {view === "map" ? (
-                familyDag ? (
-                  <RoutesMap dag={familyDag} lang={lang} selectedId={narrator?.id ?? null} onSelect={setNarrator} />
-                ) : (
-                  <p className="routes-map-loading">…</p>
-                )
-              ) : (
-                <div className="chains">
-                  <ChainView narrators={detail.chains[0]?.narrators ?? []} highlight={common} selected={narrator?.id ?? null} onSelect={setNarrator} lang={lang} />
-                  {compareDetail && (
-                    <ChainView narrators={compareDetail.chains[0]?.narrators ?? []} highlight={common} selected={narrator?.id ?? null} onSelect={setNarrator} lang={lang} />
-                  )}
-                </div>
-              )}
               {compareDetail && common.size > 0 && (
                 <p className="common-note">
                   {t.commonLink}:{" "}
@@ -760,72 +654,20 @@ export default function App() {
           )}
         </section>
 
-        <aside className="narrator-panel">
-          {shownNarrator ? (
-            <>
-              <h3 dir="auto">{displayName(shownNarrator, lang)}</h3>
-              {lang === "en" && shownNarrator.latin && <p dir="auto">{shownNarrator.name}</p>}
-              <p>
-                {shownNarrator.rank}
-                {rankGloss(shownNarrator.rank, lang) ? ` (${rankGloss(shownNarrator.rank, lang)})` : ""}
-              </p>
-              <p>{t.born}: {shownNarrator.born ?? t.unknown} H · {t.died}: {shownNarrator.died ?? t.unknown} H</p>
-              {shownNarrator.place && <p>{shownNarrator.place}</p>}
-              <p>
-                <a href={narratorSourceUrl(shownNarrator.id)} target="_blank" rel="noreferrer">
-                  {t.narratorSource} (Jawami' al-Kalim)
-                </a>
-              </p>
-              {detail && influence && (
-                <div className="influence">
-                  <h4>{t.influence}</h4>
-                  <p>
-                    {influence.routesThrough} / {influence.routesTotal} {t.routesTotal} ·{" "}
-                    {influence.routesSurviving} {t.routesSurvive} · {influence.corpusRoutes}{" "}
-                    {t.corpusRoutes}
-                  </p>
-                </div>
-              )}
-              {shownNarrator.opinions && shownNarrator.opinions.length > 0 && (
-                <>
-                  <h4>{t.verdicts}</h4>
-                  <ul className="opinions">
-                    {shownNarrator.opinions.map((o, i) => (
-                      <li key={i}>
-                        <span dir="auto">“{o.opinion}”</span>
-                        {opinionGloss(o.opinion, lang) && (
-                          <span className="opinion-gloss"> ({opinionGloss(o.opinion, lang)})</span>
-                        )}
-                        {o.critic && <span className="critic"> — {o.critic}</span>}
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-              <h4>{t.teachers}</h4>
-              <ul>
-                {(narratorDetail?.teachers ?? []).map((n) => (
-                  <li key={n.id}>{lang === "en" && n.latin ? n.latin : n.shortName || n.name}</li>
-                ))}
-              </ul>
-              <h4>{t.students}</h4>
-              <ul>
-                {(narratorDetail?.students ?? []).map((n) => (
-                  <li key={n.id}>{lang === "en" && n.latin ? n.latin : n.shortName || n.name}</li>
-                ))}
-              </ul>
-              <h4>{t.narrated}</h4>
-              <ul>
-                {(narratorDetail?.hadiths ?? []).map((h) => (
-                  <li key={h.bhid}>{hadithTitle(h)}</li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            <p className="hint">{t.narratorHint}</p>
-          )}
-        </aside>
+        <aside className="narrator-panel">{narratorPanelContent}</aside>
       </main>
+
+      {mapOpen && detail && (
+        <RoutesMapModal
+          dag={familyDag}
+          lang={lang}
+          title={hadithTitle(detail)}
+          selectedId={narrator?.id ?? null}
+          onSelect={setNarrator}
+          onClose={() => setMapOpen(false)}
+          narratorPanel={narratorPanelContent}
+        />
+      )}
 
       <footer>
         <p>{t.noFatwa}</p>

@@ -15,7 +15,7 @@ import {
 } from "./checks";
 import type { Hadith, Narrator } from "./types";
 import { opinionGloss, rankGloss } from "./gloss";
-import { buildElkGraph, layoutWithElk, manualLayout } from "./routes-layout";
+import { buildElkGraph, computeBackbone, countCrossings, layoutWithElk, manualLayout, orthogonalPath } from "./routes-layout";
 import { seedVersion, shouldReseed } from "./relate";
 import type { Seed } from "./types";
 
@@ -381,5 +381,56 @@ describe("routes map layout", () => {
     expect(layout.engine).toBe("manual");
     expect(layout.pos.size).toBe(dag.nodes.length);
     expect(layout.edgePaths.size).toBe(dag.edges.length);
+  });
+
+  it("routes edges orthogonally and only for recorded adjacencies", async () => {
+    const g = buildElkGraph(dag, widthOf);
+    expect(g.layoutOptions["elk.edgeRouting"]).toBe("ORTHOGONAL");
+    for (const layout of [await layoutWithElk(dag, widthOf), manualLayout(dag, widthOf)]) {
+      const drawn = [...layout.edgePaths.keys()].sort();
+      const recorded = dag.edges.map((e) => `${e.from}-${e.to}`).sort();
+      expect(drawn).toEqual(recorded); // no fictional sanad from layout/bundling
+      for (const d of layout.edgePaths.values()) {
+        expect(d).toMatch(/^M /);
+        expect(d).not.toContain("C "); // orthogonal channels, no spline curves
+      }
+    }
+    expect(orthogonalPath(100, 50, 100, 150, 100)).toBe("M 100 50 L 100 150");
+    expect(orthogonalPath(50, 50, 150, 150, 100)).toContain("Q ");
+  });
+
+  it("puts the common-link spine on the centre axis with balanced branches", async () => {
+    const backbone = computeBackbone(dag);
+    expect(backbone.spineIds).toContain(1);
+    expect(backbone.spineIds).toContain(2);
+    for (const layout of [await layoutWithElk(dag, widthOf), manualLayout(dag, widthOf)]) {
+      for (const id of layout.spineIds) {
+        const p = layout.pos.get(id)!;
+        expect(Math.abs(p.x + p.w / 2 - layout.spineX)).toBeLessThan(0.6);
+      }
+      expect(layout.spineX).toBeGreaterThan(0);
+      expect(layout.spineX).toBeLessThan(layout.width);
+      // No two nodes in a generation overlap.
+      const byDepth = new Map<number, { x: number; w: number }[]>();
+      for (const n of dag.nodes) {
+        const p = layout.pos.get(n.id)!;
+        if (!byDepth.has(n.depth)) byDepth.set(n.depth, []);
+        byDepth.get(n.depth)!.push(p);
+      }
+      for (const row of byDepth.values()) {
+        const sortedRow = [...row].sort((a, b) => a.x - b.x);
+        for (let i = 1; i < sortedRow.length; i++) {
+          expect(sortedRow[i].x).toBeGreaterThanOrEqual(sortedRow[i - 1].x + sortedRow[i - 1].w);
+        }
+      }
+      // Generations stay top to bottom: companion above compilers.
+      const y = (id: number) => layout.pos.get(id)!.y;
+      expect(y(1)).toBeLessThan(y(6));
+      expect(y(1)).toBeLessThan(y(7));
+    }
+  });
+
+  it("keeps edge crossings at zero on the backbone-ordered family", () => {
+    expect(countCrossings(dag, manualLayout(dag, widthOf))).toBe(0);
   });
 });

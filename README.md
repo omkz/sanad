@@ -37,19 +37,24 @@ its sibling narrations.
 
 ![A broken chain in Sahih Muslim 9](screenshots/sanad-muslim9.png)
 
-The **Routes map** tab merges every recorded chain of a hadith's
-family into one diagram: Companions at the top, compilers at the
-bottom, line thickness growing with the number of routes through it.
-Narrators every route passes through — the common links scholars
-call the madar — are ringed. For Sahih al-Bukhari 1 the map shows all
-34 routes converging on Yahya ibn Sa'id before fanning out to
-al-Bukhari, Muslim, al-Tirmidhi, and the rest. Tapping a narrator
-highlights his routes and opens his record. The diagram is laid out
-with ELK's layered algorithm (loaded only when the map opens), each
-narrator's generation pinned so the Companion-to-compiler order
-holds while edge crossings are minimized; zoom controls are built in.
+**Explore routes** opens a fullscreen map that merges every recorded
+chain of a hadith's family into one diagram: Companions at the top,
+compilers at the bottom, line thickness growing with the number of
+routes through it. The layout is backbone-first — narrators every
+route passes through, the common links scholars call the madar, sit
+ringed on a centre spine with the branches balanced either side. For
+Sahih al-Bukhari 1 the map shows all 34 routes converging on Yahya
+ibn Sa'id before fanning out to al-Bukhari, Muslim, al-Tirmidhi, and
+the rest. It opens focused on that spine at a readable zoom; drag to
+pan, scroll or pinch to zoom, fit or reset from the toolbar, and
+highlight this hadith's own chain or the weak routes. Tapping a
+narrator highlights his routes and opens his record in a side drawer
+(a bottom sheet on phones). The diagram is laid out with ELK's
+layered algorithm (loaded only when the map opens), each narrator's
+generation pinned so the Companion-to-compiler order holds while
+orthogonal, bundled edges keep crossings down.
 
-![Routes map for Sahih al-Bukhari 1's family](screenshots/sanad-routes-map.png)
+![Routes map for Sahih al-Bukhari 1's family](screenshots/sanad-routes-map-bukhari1.svg)
 
 ## Run it yourself
 
