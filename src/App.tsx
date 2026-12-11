@@ -4,6 +4,7 @@ import { opinionGloss, rankGloss } from "./gloss";
 import {
   checkHadith,
   getCounts,
+  getFamilyDag,
   getEngineInfo,
   getHadithDetail,
   getNarratorDetail,
@@ -16,7 +17,7 @@ import {
   type EnginePath,
   type PasteCandidate,
 } from "./relate";
-import { commonNarrators, differingWords, gradeLabel, hadithTitle, matchStrength, narratorSourceUrl } from "./checks";
+import { commonNarrators, differingWords, gradeLabel, hadithTitle, matchStrength, narratorSourceUrl, type FamilyDag } from "./checks";
 import type { GraphCounts, HadithDetail, HadithReport, HadithStub, Lang, Narrator, NarratorDetail } from "./types";
 
 const SOURCES = [
@@ -84,6 +85,153 @@ function ChainView({
   );
 }
 
+/** Routes map: every recorded chain of the family merged into one DAG.
+ *  Rows are generations (longest path from a Companion), edge thickness
+ *  grows with the number of routes through it, common links carry a
+ *  ring, and the open hadith's own chain is the highlighted main path.
+ *  Hovering or tapping a narrator highlights the routes through him. */
+function RoutesMap({
+  dag,
+  lang,
+  selectedId,
+  onSelect,
+}: {
+  dag: FamilyDag;
+  lang: Lang;
+  selectedId: number | null;
+  onSelect: (n: Narrator) => void;
+}) {
+  const t = STRINGS[lang];
+  const [hoverId, setHoverId] = useState<number | null>(null);
+  const [lockedId, setLockedId] = useState<number | null>(null);
+  const activeId = hoverId ?? lockedId;
+  const activeChains = useMemo(() => {
+    if (activeId == null) return null;
+    const node = dag.nodes.find((n) => n.id === activeId);
+    return node ? new Set(node.chainIndexes) : null;
+  }, [dag, activeId]);
+
+  const layout = useMemo(() => {
+    const label = (n: FamilyDag["nodes"][number]) => (lang === "en" && n.latin ? n.latin : n.shortName);
+    const widthOf = (n: FamilyDag["nodes"][number]) => Math.min(200, Math.max(96, label(n).length * 6.4 + 18));
+    const rows = new Map<number, FamilyDag["nodes"]>();
+    for (const n of dag.nodes) {
+      if (!rows.has(n.depth)) rows.set(n.depth, []);
+      rows.get(n.depth)!.push(n);
+    }
+    const gap = 14;
+    const rowHeight = 78;
+    let width = 640;
+    for (const row of rows.values()) {
+      width = Math.max(width, row.reduce((a, n) => a + widthOf(n), 0) + gap * (row.length - 1) + 24);
+    }
+    const pos = new Map<number, { x: number; y: number; w: number }>();
+    for (const [depth, row] of [...rows.entries()].sort((a, b) => a[0] - b[0])) {
+      const total = row.reduce((a, n) => a + widthOf(n), 0) + gap * (row.length - 1);
+      let x = (width - total) / 2;
+      for (const n of row) {
+        const w = widthOf(n);
+        pos.set(n.id, { x, y: depth * rowHeight + 10, w });
+        x += w + gap;
+      }
+    }
+    const height = (Math.max(...rows.keys()) + 1) * rowHeight + 16;
+    return { pos, width, height, label };
+  }, [dag, lang]);
+
+  const edgeLit = (e: FamilyDag["edges"][number]) =>
+    !activeChains || e.chainIndexes.some((ci) => activeChains.has(ci));
+  const nodeLit = (n: FamilyDag["nodes"][number]) =>
+    !activeChains || n.chainIndexes.some((ci) => activeChains.has(ci));
+
+  return (
+    <div className="routes-map">
+      <p className="routes-map-hint">{t.routesMapHint}</p>
+      <div className="routes-map-bar">
+        <span>{t.routesCount(dag.totalRoutes)}</span>
+        <span className="legend-common">{t.madarLabel}</span>
+        <span className="legend-main">{t.mainPath}</span>
+        {lockedId != null && (
+          <button onClick={() => setLockedId(null)}>{t.resetHighlight}</button>
+        )}
+      </div>
+      <div className="routes-map-scroll">
+        <svg
+          viewBox={`0 0 ${layout.width} ${layout.height}`}
+          style={{ minWidth: layout.width }}
+          role="img"
+          aria-label={t.routesMap}
+        >
+          {dag.edges.map((e) => {
+            const a = layout.pos.get(e.from)!;
+            const b = layout.pos.get(e.to)!;
+            const x1 = a.x + a.w / 2;
+            const y1 = a.y + 40;
+            const x2 = b.x + b.w / 2;
+            const y2 = b.y;
+            const midY = (y1 + y2) / 2;
+            return (
+              <path
+                key={`${e.from}-${e.to}`}
+                d={`M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`}
+                className={`map-edge${e.inCurrent ? " main" : ""}`}
+                strokeWidth={1 + 2.4 * Math.sqrt(e.count)}
+                opacity={edgeLit(e) ? 1 : 0.1}
+              />
+            );
+          })}
+          {dag.nodes.map((n) => {
+            const p = layout.pos.get(n.id)!;
+            const cls = [
+              "map-node",
+              rankClass(n.rotba),
+              n.isCommonLink ? "common" : "",
+              n.inCurrent ? "current" : "",
+              selectedId === n.id ? "selected" : "",
+            ].join(" ");
+            return (
+              <g
+                key={n.id}
+                className={cls}
+                opacity={nodeLit(n) ? 1 : 0.25}
+                onMouseEnter={() => setHoverId(n.id)}
+                onMouseLeave={() => setHoverId(null)}
+                onClick={() => {
+                  setLockedId(lockedId === n.id ? null : n.id);
+                  onSelect({
+                    id: n.id,
+                    name: n.name,
+                    shortName: n.shortName,
+                    latin: n.latin ?? undefined,
+                    rank: "",
+                    rotba: n.rotba,
+                    born: n.born,
+                    died: n.died,
+                    place: "",
+                    opinions: [],
+                  });
+                }}
+              >
+                <title>{`${layout.label(n)} — ${t.routesThroughNode(n.routesThrough, dag.totalRoutes)}`}</title>
+                {n.isCommonLink && <rect x={p.x - 3} y={p.y - 3} width={p.w + 6} height={46} rx={11} className="map-ring" />}
+                <rect x={p.x} y={p.y} width={p.w} height={40} rx={8} className="map-box" />
+                <text x={p.x + p.w / 2} y={p.y + 17} textAnchor="middle" className="map-name">
+                  {layout.label(n)}
+                </text>
+                {lang === "en" && n.latin && (
+                  <text x={p.x + p.w / 2} y={p.y + 32} textAnchor="middle" className="map-name-ar" lang="ar">
+                    {n.shortName}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+    </div>
+  );
+}
+
 function Timeline({ narrators, lang }: { narrators: Narrator[]; lang: Lang }) {
   const t = STRINGS[lang];
   const people = narrators.filter((n) => n.id !== 30000 && n.id !== 30001 && n.died != null);
@@ -143,6 +291,8 @@ export default function App() {
   const [narrator, setNarrator] = useState<Narrator | null>(null);
   const [narratorDetail, setNarratorDetail] = useState<NarratorDetail | null>(null);
   const [influence, setInfluence] = useState<{ routesTotal: number; routesThrough: number; routesSurviving: number; corpusRoutes: number } | null>(null);
+  const [view, setView] = useState<"chain" | "map">("chain");
+  const [familyDag, setFamilyDag] = useState<FamilyDag | null>(null);
   const [copied, setCopied] = useState(false);
   const [pasted, setPasted] = useState("");
   const [pasteMatches, setPasteMatches] = useState<PasteCandidate[] | null>(null);
@@ -174,6 +324,7 @@ export default function App() {
 
   function selectHadith(bhid: string) {
     setSelectedBhid(bhid);
+    setFamilyDag(null);
     setReport(null);
     setCompareBhid("");
     setCompareDetail(null);
@@ -211,6 +362,17 @@ export default function App() {
       alive = false;
     };
   }, [compareBhid, detail]);
+
+  useEffect(() => {
+    let alive = true;
+    if (view !== "map" || !detail) return;
+    getFamilyDag(detail.clusterId, detail.bhid).then((dag) => {
+      if (alive) setFamilyDag(dag);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [view, detail]);
 
   useEffect(() => {
     let alive = true;
@@ -527,12 +689,28 @@ export default function App() {
               )}
 
               <h3>{t.chainOf}</h3>
-              <div className="chains">
-                <ChainView narrators={detail.chains[0]?.narrators ?? []} highlight={common} selected={narrator?.id ?? null} onSelect={setNarrator} lang={lang} />
-                {compareDetail && (
-                  <ChainView narrators={compareDetail.chains[0]?.narrators ?? []} highlight={common} selected={narrator?.id ?? null} onSelect={setNarrator} lang={lang} />
-                )}
+              <div className="view-toggle" role="tablist" aria-label={t.chainOf}>
+                <button role="tab" aria-selected={view === "chain"} className={view === "chain" ? "on" : ""} onClick={() => setView("chain")}>
+                  {t.chainView}
+                </button>
+                <button role="tab" aria-selected={view === "map"} className={view === "map" ? "on" : ""} onClick={() => setView("map")}>
+                  {t.routesMap}
+                </button>
               </div>
+              {view === "map" ? (
+                familyDag ? (
+                  <RoutesMap dag={familyDag} lang={lang} selectedId={narrator?.id ?? null} onSelect={setNarrator} />
+                ) : (
+                  <p className="routes-map-loading">…</p>
+                )
+              ) : (
+                <div className="chains">
+                  <ChainView narrators={detail.chains[0]?.narrators ?? []} highlight={common} selected={narrator?.id ?? null} onSelect={setNarrator} lang={lang} />
+                  {compareDetail && (
+                    <ChainView narrators={compareDetail.chains[0]?.narrators ?? []} highlight={common} selected={narrator?.id ?? null} onSelect={setNarrator} lang={lang} />
+                  )}
+                </div>
+              )}
               {compareDetail && common.size > 0 && (
                 <p className="common-note">
                   {t.commonLink}:{" "}
