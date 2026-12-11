@@ -15,6 +15,7 @@ import {
 } from "./checks";
 import type { Hadith, Narrator } from "./types";
 import { opinionGloss, rankGloss } from "./gloss";
+import { buildElkGraph, layoutWithElk, manualLayout } from "./routes-layout";
 import { seedVersion, shouldReseed } from "./relate";
 import type { Seed } from "./types";
 
@@ -328,5 +329,57 @@ describe("family routes DAG", () => {
     expect(dag.nodes.find((x) => x.id === 8)?.rotba).toBe(7);
     expect(dag.nodes.find((x) => x.id === 6)?.inCurrent).toBe(true);
     expect(dag.nodes.find((x) => x.id === 7)?.inCurrent).toBe(false);
+  });
+});
+
+describe("routes map layout", () => {
+  const byId = new Map([
+    [1, n(1, 0, null, 23)],
+    [2, n(2, 2, null, 105)],
+    [3, n(3, 3, 50, 140)],
+    [4, n(4, 2, 90, 180)],
+    [5, n(5, 2, 120, 210)],
+    [6, n(6, 2, 150, 256)],
+    [7, n(7, 2, 160, 261)],
+    [8, n(8, 7, 100, 190)],
+  ]);
+  const dag = buildFamilyDag(
+    [
+      { bhid: "cur", chain: [1, 2, 3, 4, 6] },
+      { bhid: "sib1", chain: [1, 2, 3, 4, 5, 7] },
+      { bhid: "sib2", chain: [1, 2, 8, 7] },
+    ],
+    byId,
+    "cur"
+  );
+  const widthOf = () => 120;
+
+  it("builds an ELK graph with generation partitions", () => {
+    const g = buildElkGraph(dag, widthOf);
+    expect(g.children).toHaveLength(dag.nodes.length);
+    expect(g.edges).toHaveLength(dag.edges.length);
+    for (const child of g.children) {
+      const node = dag.nodes.find((x) => String(x.id) === child.id)!;
+      expect(child.layoutOptions["elk.partitioning.partition"]).toBe(String(node.depth));
+    }
+  });
+
+  it("ELK positions every node with generations top to bottom", async () => {
+    const layout = await layoutWithElk(dag, widthOf);
+    expect(layout.engine).toBe("elk");
+    expect(layout.pos.size).toBe(dag.nodes.length);
+    expect(layout.edgePaths.size).toBe(dag.edges.length);
+    const y = (id: number) => layout.pos.get(id)!.y;
+    expect(y(1)).toBeLessThan(y(2));
+    expect(y(2)).toBeLessThan(y(3));
+    expect(y(4)).toBeLessThan(y(6));
+    expect(y(5)).toBeLessThan(y(7));
+  });
+
+  it("manual fallback layout also positions every node and edge", () => {
+    const layout = manualLayout(dag, widthOf);
+    expect(layout.engine).toBe("manual");
+    expect(layout.pos.size).toBe(dag.nodes.length);
+    expect(layout.edgePaths.size).toBe(dag.edges.length);
   });
 });
