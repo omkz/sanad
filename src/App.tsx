@@ -157,6 +157,20 @@ function RoutesMap({
 
   if (!layout) return <p className="routes-map-loading">…</p>;
   const zoomLevel = zoom ?? 1;
+  const applyZoom = (next: number) => {
+    setZoom(next);
+    // Keep the spine in view after zooming (zooming from Fit would
+    // otherwise land on the diagram's blank top-left).
+    requestAnimationFrame(() => {
+      const el = scrollRef.current;
+      if (!el) return;
+      const spine = dag.nodes.filter((n) => n.isCommonLink);
+      const spineX = spine.length
+        ? spine.reduce((a, n) => a + (layout.pos.get(n.id)?.x ?? 0) + (layout.pos.get(n.id)?.w ?? 0) / 2, 0) / spine.length
+        : layout.width / 2;
+      el.scrollLeft = Math.max(0, spineX * next - el.clientWidth / 2);
+    });
+  };
   return (
     <div className="routes-map">
       <p className="routes-map-hint">{t.routesMapHint}</p>
@@ -165,8 +179,8 @@ function RoutesMap({
         <span className="legend-common">{t.madarLabel}</span>
         <span className="legend-main">{t.mainPath}</span>
         <span className="zoom-controls">
-          <button aria-label="Zoom out" onClick={() => setZoom(Math.max(0.2, zoomLevel / 1.25))}>−</button>
-          <button aria-label="Zoom in" onClick={() => setZoom(Math.min(3, zoomLevel * 1.25))}>+</button>
+          <button aria-label="Zoom out" onClick={() => applyZoom(Math.max(0.2, zoomLevel / 1.25))}>−</button>
+          <button aria-label="Zoom in" onClick={() => applyZoom(Math.min(3, zoomLevel * 1.25))}>+</button>
           <button onClick={() => setZoom(null)}>{t.fitView}</button>
         </span>
         {lockedId != null && (
