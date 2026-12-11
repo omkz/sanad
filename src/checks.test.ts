@@ -535,11 +535,16 @@ describe("routes map adaptive bands (real corpus)", () => {
     }
   });
 
-  it("routes with zero overlaps and crossings no worse than the old map", async () => {
+  it("routes with zero overlaps and crossings at the measured baseline", async () => {
     const layout = await layoutWithElk(dagB1, widthOfReal as never);
     expect(layout.edgePaths.size).toBe(69);
     expect(countEdgeNodeOverlaps(dagB1, layout)).toBe(0);
-    expect(countPathCrossings(dagB1, layout)).toBeLessThanOrEqual(27);
+    // Regression baseline: the wrapped layout measures 14 visual
+    // segment crossings (2026-12-11, deterministic ELK seed). The
+    // bound allows 2 crossings of headroom for engine jitter; the
+    // previous bound of 27 dated from the pre-wrap layout and let
+    // real regressions pass. The README reports the measured 14.
+    expect(countPathCrossings(dagB1, layout)).toBeLessThanOrEqual(16);
     const m9 = await layoutWithElk(dagM9, widthOfReal as never);
     expect(countEdgeNodeOverlaps(dagM9, m9)).toBe(0);
     expect(countPathCrossings(dagM9, m9)).toBe(0);
