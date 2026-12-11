@@ -141,7 +141,18 @@ function RoutesMap({
 
   useEffect(() => {
     const el = scrollRef.current;
-    if (layout && el) el.scrollLeft = Math.max(0, (el.scrollWidth - el.clientWidth) / 2);
+    if (layout && el) {
+      // Center on the common-link spine, not the content middle:
+      // ELK may place the spine off-center.
+      const z = zoom ?? 1;
+      const spine = dag.nodes.filter((n) => n.isCommonLink);
+      const spineX = spine.length
+        ? spine.reduce((a, n) => a + (layout.pos.get(n.id)?.x ?? 0) + (layout.pos.get(n.id)?.w ?? 0) / 2, 0) / spine.length
+        : layout.width / 2;
+      el.scrollLeft = Math.max(0, spineX * z - el.clientWidth / 2);
+    }
+    // Center once per layout; zoom changes keep the user's position.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout]);
 
   if (!layout) return <p className="routes-map-loading">…</p>;
