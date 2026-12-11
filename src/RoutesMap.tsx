@@ -185,18 +185,26 @@ export function RoutesMapModal({
     if (!layout || viewport.w === 0) return;
     const fitK = Math.min((viewport.w - 24) / layout.width, (viewport.h - 24) / layout.height, 2.2);
     const readableFloor = 0.62;
-    if (fitK >= readableFloor) {
+    // When the whole graph nearly fits at a readable zoom, fit it:
+    // a complete overview beats a marginally larger one with the
+    // compiler rows cut off. The floor only takes over when
+    // fitting would shrink labels well past legibility.
+    if (fitK >= readableFloor * 0.85) {
       fitView();
       return;
     }
     const k = readableFloor;
     // Frame from the source down through the spine and its first
     // fan-out: the transmission story reads top-down, so the
-    // opening view starts at the top rather than mid-graph.
+    // opening view starts at the top rather than mid-graph. When
+    // the graph fits vertically at this zoom, centre it instead.
     const spineYs = layout.spineIds.map((id) => (layout.pos.get(id)?.y ?? 0) + layout.nodeH / 2);
-    const focusY = spineYs.length
-      ? (Math.min(...spineYs) + Math.max(...spineYs) + layout.nodeH + 62) / 2
-      : layout.height / 2;
+    const focusY =
+      layout.height * k <= viewport.h
+        ? layout.height / 2
+        : spineYs.length
+          ? (Math.min(...spineYs) + Math.max(...spineYs) + layout.nodeH + 62) / 2
+          : layout.height / 2;
     setTransform({ k, x: viewport.w / 2 - layout.spineX * k, y: viewport.h / 2 - focusY * k });
   }, [layout, viewport, fitView]);
 
