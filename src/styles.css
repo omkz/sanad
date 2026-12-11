@@ -28,7 +28,7 @@ main > * { min-width: 0; }
 .grade { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .grade.g0 { color: var(--strong); } .grade.g5, .grade.g4 { color: var(--weak); }
 .detail, .narrator-panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
-.arabic { font-size: 22px; line-height: 2; text-align: right; }
+.arabic { font-size: 22px; line-height: 2; text-align: right; font-family: "Noto Naskh Arabic", "Traditional Arabic", "Segoe UI", Tahoma, Georgia, serif; }
 .translation { line-height: 1.65; }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0; }
 button.primary { font: inherit; background: var(--accent); color: #fff; border: 0; padding: 10px 20px; border-radius: 8px; cursor: pointer; }
@@ -141,7 +141,9 @@ footer { margin-top: 22px; color: var(--muted); font-size: 14px; line-height: 1.
 .map-badge circle { fill: #facc15; stroke: #a16207; stroke-width: 1; }
 .map-badge text { font-size: 9px; fill: #713f12; }
 .map-name { font-size: 13px; fill: var(--ink); font-family: Georgia, "Times New Roman", serif; }
-.map-name-ar { font-size: 11.5px; fill: var(--muted); }
+.map-name-ar { font-size: 11.5px; fill: var(--muted); font-family: "Noto Naskh Arabic", "Traditional Arabic", "Segoe UI", Tahoma, Georgia, serif; }
+.map-breakstub line { stroke: var(--weak); stroke-width: 2; stroke-dasharray: 4 4; }
+.map-breakstub text { font-size: 11px; fill: var(--weak); font-style: italic; font-family: Georgia, "Times New Roman", serif; }
 
 @media (max-width: 720px) {
   .routes-modal { width: 100vw; height: 100dvh; max-width: 100vw; max-height: 100dvh; border-radius: 0; }

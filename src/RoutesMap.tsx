@@ -161,7 +161,11 @@ export function RoutesMapModal({
     }
     const k = Math.min(1.15, Math.max(0.78, viewport.w / 980));
     const spineYs = layout.spineIds.map((id) => (layout.pos.get(id)?.y ?? 0) + layout.nodeH / 2);
-    const focusY = spineYs.length ? spineYs[Math.floor(spineYs.length / 2)] : layout.height / 2;
+    // Frame the whole spine plus the first fan-out row beneath it,
+    // so the opening view shows source -> spine -> branches.
+    const focusY = spineYs.length
+      ? (Math.min(...spineYs) + Math.max(...spineYs) + layout.nodeH + 62) / 2
+      : layout.height / 2;
     setTransform({ k, x: viewport.w / 2 - layout.spineX * k, y: viewport.h / 2 - focusY * k });
   }, [layout, viewport, fitView]);
 
@@ -213,6 +217,21 @@ export function RoutesMapModal({
     const weakNodes = new Set(dag.nodes.filter((n) => n.rotba != null && n.rotba >= WEAK_ROTBA).map((n) => n.id));
     const weak = new Set<number>();
     for (const n of dag.nodes) if (weakNodes.has(n.id)) for (const ci of n.chainIndexes) weak.add(ci);
+    // A route also counts as weak/broken when the source marks a
+    // break or suspension in it (the DAG then has fewer adjacencies
+    // than narrators) or when a student was born after his teacher
+    // died. This mirrors the chain verdicts without re-deriving them.
+    const byId = new Map(dag.nodes.map((n) => [n.id, n]));
+    dag.chainEdges.forEach((edgeKeys, ci) => {
+      const nodeCount = dag.nodes.filter((n) => n.chainIndexes.includes(ci)).length;
+      if (edgeKeys.length < nodeCount - 1) weak.add(ci);
+      for (const key of edgeKeys) {
+        const [from, to] = key.split("->").map(Number);
+        const teacher = byId.get(from);
+        const student = byId.get(to);
+        if (teacher?.died != null && student?.born != null && student.born > teacher.died) weak.add(ci);
+      }
+    });
     const current = new Set<number>();
     for (let ci = 0; ci < dag.totalRoutes; ci++) {
       const nodesHere = dag.nodes.filter((n) => n.chainIndexes.includes(ci));
@@ -342,10 +361,10 @@ export function RoutesMapModal({
             aria-pressed={highlightWeak}
             className={highlightWeak ? "on" : ""}
             disabled={sets.weak.size === 0}
+            title={sets.weak.size === 0 ? t.noWeakRoutes : undefined}
             onClick={() => setHighlightWeak((v) => !v)}
           >
-            {t.highlightWeak}
-            {sets.weak.size > 0 ? ` (${sets.weak.size})` : ""}
+            {t.highlightWeak} ({sets.weak.size})
           </button>
           {lockedId != null && <button onClick={() => setLockedId(null)}>{t.resetHighlight}</button>}
         </div>
@@ -417,6 +436,20 @@ export function RoutesMapModal({
                   <text x={layout.spineX} y={(layout.rows[0]?.y ?? 0) - 22} textAnchor="middle" className="map-spinelabel">
                     {t.spineLabel}
                   </text>
+                  {dag.nodes
+                    .filter((n) => n.depth < Math.max(...dag.nodes.map((x) => x.depth)) && !dag.edges.some((e) => e.from === n.id))
+                    .map((n) => {
+                      const p = layout.pos.get(n.id)!;
+                      const cx = p.x + p.w / 2;
+                      return (
+                        <g key={`break-${n.id}`} className="map-breakstub">
+                          <line x1={cx} x2={cx} y1={p.y + layout.nodeH} y2={p.y + layout.nodeH + 26} />
+                          <text x={cx} y={p.y + layout.nodeH + 40} textAnchor="middle">
+                            {t.chainBreak}
+                          </text>
+                        </g>
+                      );
+                    })}
                   {dag.edges.map((e) => {
                     const d = layout.edgePaths.get(`${e.from}-${e.to}`);
                     if (!d) return null;
@@ -427,7 +460,7 @@ export function RoutesMapModal({
                         key={`${e.from}-${e.to}`}
                         d={d}
                         className={`map-edge${e.inCurrent ? " main" : ""}${isWeakRoute ? " weakroute" : ""}`}
-                        strokeWidth={1.1 + 2.3 * Math.sqrt(e.count)}
+                        strokeWidth={Math.min(9, 1.1 + 1.5 * Math.sqrt(e.count))}
                         opacity={lit ? 1 : dimOthers ? 0.14 : 1}
                         markerEnd="url(#routes-arrow)"
                       >
