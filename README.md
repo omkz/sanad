@@ -37,6 +37,17 @@ its sibling narrations.
 
 ![A broken chain in Sahih Muslim 9](screenshots/sanad-muslim9.png)
 
+The **Routes map** tab merges every recorded chain of a hadith's
+family into one diagram: Companions at the top, compilers at the
+bottom, line thickness growing with the number of routes through it.
+Narrators every route passes through — the common links scholars
+call the madar — are ringed. For Sahih al-Bukhari 1 the map shows all
+34 routes converging on Yahya ibn Sa'id before fanning out to
+al-Bukhari, Muslim, al-Tirmidhi, and the rest. Tapping a narrator
+highlights his routes and opens his record.
+
+![Routes map for Sahih al-Bukhari 1's family](screenshots/sanad-routes-map.png)
+
 ## Run it yourself
 
 ```bash
