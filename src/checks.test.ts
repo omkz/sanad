@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildFamilyDag,
   buildTextIndex,
   checkChain,
   checksumOk,
@@ -269,5 +270,63 @@ describe("data integrity manifest", () => {
   it("fails when a single byte changes", () => {
     expect(checksumOk(manifest, "seed.json", TAMPERED_SHA)).toBe(false);
     expect(checksumOk(manifest, "missing.json", SEED_SHA)).toBe(false);
+  });
+});
+
+describe("family routes DAG", () => {
+  const byId = new Map([
+    [1, n(1, 0, null, 23)], // companion
+    [2, n(2, 2, null, 105)],
+    [3, n(3, 3, 50, 140)],
+    [4, n(4, 2, 90, 180)],
+    [5, n(5, 2, 120, 210)],
+    [6, n(6, 2, 150, 256)], // compiler A
+    [7, n(7, 2, 160, 261)], // compiler B
+    [8, n(8, 7, 100, 190)], // weak narrator on a side route
+  ]);
+  // Family: two routes through 1-2-3-4 then split to compilers 6 and 7,
+  // plus a side route 1-2-8-7, plus a broken chain cut by a marker.
+  const chains = [
+    { bhid: "cur", chain: [1, 2, 3, 4, 6] },
+    { bhid: "sib1", chain: [1, 2, 3, 4, 5, 7] },
+    { bhid: "sib2", chain: [1, 2, 8, 7] },
+    { bhid: "broken", chain: [1, 30000, 4, 6] },
+  ];
+  const dag = buildFamilyDag(chains, byId, "cur");
+
+  it("counts routes and merges shared narrators", () => {
+    expect(dag.totalRoutes).toBe(4);
+    expect(dag.nodes.map((x) => x.id).sort()).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    const e23 = dag.edges.find((e) => e.from === 2 && e.to === 3);
+    expect(e23?.count).toBe(2);
+    expect(e23?.inCurrent).toBe(true);
+  });
+
+  it("marks common links as narrators on every route", () => {
+    const common = dag.nodes.filter((x) => x.isCommonLink).map((x) => x.id);
+    expect(common).toEqual([1]); // only the companion is on all 4 routes
+    expect(dag.nodes.find((x) => x.id === 2)?.routesThrough).toBe(3);
+  });
+
+  it("never draws an edge across a break marker", () => {
+    expect(dag.edges.some((e) => e.from === 1 && e.to === 4)).toBe(false);
+    expect(dag.edges.some((e) => e.from === 4 && e.to === 6)).toBe(true);
+    expect(dag.nodes.some((x) => x.id === 30000)).toBe(false);
+  });
+
+  it("puts companions first and compilers last by depth", () => {
+    const depth = (id: number) => dag.nodes.find((x) => x.id === id)?.depth;
+    expect(depth(1)).toBe(0);
+    expect(depth(6)).toBeGreaterThan(depth(4)!);
+    expect(depth(7)).toBeGreaterThan(depth(5)!);
+    // node order is by depth, then first appearance
+    const depths = dag.nodes.map((x) => x.depth);
+    expect(depths).toEqual([...depths].sort((a, b) => a - b));
+  });
+
+  it("keeps weak narrators identifiable and tracks the current chain", () => {
+    expect(dag.nodes.find((x) => x.id === 8)?.rotba).toBe(7);
+    expect(dag.nodes.find((x) => x.id === 6)?.inCurrent).toBe(true);
+    expect(dag.nodes.find((x) => x.id === 7)?.inCurrent).toBe(false);
   });
 });
