@@ -19,6 +19,7 @@ import {
 } from "./relate";
 import { commonNarrators, differingWords, gradeLabel, hadithTitle, matchStrength, narratorSourceUrl, type FamilyDag } from "./checks";
 import { RoutesMapModal } from "./RoutesMap";
+import { SEED_VERSION } from "./data-version";
 import type { GraphCounts, HadithDetail, HadithReport, HadithStub, Lang, Narrator, NarratorDetail } from "./types";
 
 const SOURCES = [
@@ -662,6 +663,7 @@ export default function App() {
           dag={familyDag}
           lang={lang}
           title={hadithTitle(detail)}
+          familyKey={`${detail.clusterId}:${detail.bhid}:${SEED_VERSION}`}
           selectedId={narrator?.id ?? null}
           onSelect={setNarrator}
           onClose={() => setMapOpen(false)}

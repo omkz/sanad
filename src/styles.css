@@ -127,6 +127,7 @@ footer { margin-top: 22px; color: var(--muted); font-size: 14px; line-height: 1.
 .map-arrowhead-main { fill: var(--accent); }
 .map-arrowhead-weak { fill: var(--weak); }
 .map-genline { stroke: var(--line); stroke-dasharray: 3 5; }
+.map-subline { stroke: var(--line); stroke-dasharray: 1 7; opacity: .55; }
 .map-genlabel { font-size: 11.5px; fill: var(--muted); font-family: Georgia, "Times New Roman", serif; font-style: italic; }
 .map-spine { stroke: #facc15; stroke-width: 2; stroke-dasharray: 6 6; opacity: .8; }
 .map-spinelabel { font-size: 11.5px; fill: #a16207; font-family: Georgia, "Times New Roman", serif; font-style: italic; }

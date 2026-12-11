@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { STRINGS } from "./i18n";
 import type { FamilyDag } from "./checks";
-import { layoutFamilyDag, type MapLayout } from "./routes-layout";
+import { layoutFamilyDag, layoutIdentity, type MapLayout } from "./routes-layout";
 import type { Lang, Narrator } from "./types";
 
 function rankClass(rotba: number | null): string {
@@ -58,6 +58,7 @@ export function RoutesMapModal({
   dag,
   lang,
   title,
+  familyKey,
   selectedId,
   onSelect,
   onClose,
@@ -66,6 +67,9 @@ export function RoutesMapModal({
   dag: FamilyDag | null;
   lang: Lang;
   title: string;
+  /** Cluster + hadith + data version; part of the layout identity
+   *  so switching families always recomputes and re-focuses. */
+  familyKey: string;
   selectedId: number | null;
   onSelect: (n: Narrator) => void;
   onClose: () => void;
@@ -92,6 +96,8 @@ export function RoutesMapModal({
   const transformRef = useRef(transform);
   transformRef.current = transform;
   const initialisedFor = useRef<string>("");
+  const [layoutReady, setLayoutReady] = useState(false);
+  const prevViewport = useRef({ w: 0, h: 0 });
 
   const label = useCallback(
     (n: FamilyDag["nodes"][number]) => (lang === "en" && n.latin ? n.latin : n.shortName),
@@ -131,6 +137,7 @@ export function RoutesMapModal({
     }
     let alive = true;
     setLayout(null);
+    setLayoutReady(false);
     const widthOf = (n: FamilyDag["nodes"][number]) => {
       const main = Math.max(...wrapLabel(label(n)).map((l) => l.length)) * 6.9;
       const sub = (lang === "en" && n.latin ? truncate(n.shortName, 26).length : 11) * 6.1;
@@ -169,14 +176,52 @@ export function RoutesMapModal({
     setTransform({ k, x: viewport.w / 2 - layout.spineX * k, y: viewport.h / 2 - focusY * k });
   }, [layout, viewport, fitView]);
 
-  // First view for each family: spine focus.
+  // First view for each family: spine focus. The identity covers
+  // the family key, language, and the node/edge sets, so switching
+  // families (even to one with equal counts) always re-focuses.
   useEffect(() => {
     if (!layout || !dag || viewport.w === 0) return;
-    const key = `${dag.totalRoutes}-${dag.nodes.length}-${lang}`;
+    const key = layoutIdentity(dag, lang, familyKey);
     if (initialisedFor.current === key) return;
     initialisedFor.current = key;
     focusSpine();
-  }, [layout, dag, viewport, lang, focusSpine]);
+    setLayoutReady(true);
+  }, [layout, dag, viewport, lang, familyKey, focusSpine]);
+
+  // Drawer toggle resizes the graph viewport (flex). Keep the scale
+  // and shift the transform by half the viewport delta so the spine
+  // stays centred where the user left it; on the mobile bottom
+  // sheet, also nudge the view so the selected narrator stays
+  // visible. Zoom is never reset by opening or closing the drawer.
+  const drawerOpenNow = selectedId != null && drawerClosedFor !== selectedId;
+  useEffect(() => {
+    const prev = prevViewport.current;
+    prevViewport.current = viewport;
+    if (!layout || !layoutReady || prev.w === 0 || viewport.w === 0) return;
+    const dw = viewport.w - prev.w;
+    const dh = viewport.h - prev.h;
+    if (dw === 0 && dh === 0 && !drawerOpenNow) return;
+    setTransform((cur) => {
+      let { x, y } = cur;
+      x += dw / 2;
+      y += dh / 2;
+      if (drawerOpenNow && selectedId != null) {
+        const p = layout.pos.get(selectedId);
+        if (p) {
+          const margin = 20;
+          const nx = p.x * cur.k + x;
+          const ny = p.y * cur.k + y;
+          const nw = p.w * cur.k;
+          const nh = layout.nodeH * cur.k;
+          if (nx < margin) x += margin - nx;
+          else if (nx + nw > viewport.w - margin) x -= nx + nw - (viewport.w - margin);
+          if (ny < margin) y += margin - ny;
+          else if (ny + nh > viewport.h - margin) y -= ny + nh - (viewport.h - margin);
+        }
+      }
+      return { ...cur, x, y };
+    });
+  }, [viewport, drawerOpenNow, selectedId, layout, layoutReady]);
 
   const zoomBy = useCallback(
     (factor: number, cx?: number, cy?: number) => {
@@ -393,6 +438,7 @@ export function RoutesMapModal({
         <div className="routes-modal-body">
           <div
             className="routes-viewport"
+            data-layout-ready={layoutReady ? "true" : "false"}
             ref={viewRef}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
@@ -434,6 +480,9 @@ export function RoutesMapModal({
                       <text x={12} y={row.y - 19} className="map-genlabel">
                         {i === 0 ? t.genSource : i === layout.rows.length - 1 ? t.genCompiler : t.genLabel(row.depth + 1)}
                       </text>
+                      {row.subRowYs.slice(1).map((sy) => (
+                        <line key={sy} x1={8} x2={layout.width - 8} y1={sy - 8} y2={sy - 8} className="map-subline" />
+                      ))}
                     </g>
                   ))}
                   {/* Common-link spine guide */}
@@ -448,7 +497,24 @@ export function RoutesMapModal({
                     {t.spineLabel}
                   </text>
                   {dag.nodes
-                    .filter((n) => n.depth < Math.max(...dag.nodes.map((x) => x.depth)) && !dag.edges.some((e) => e.from === n.id))
+                    .filter((n) => {
+                      // A break stub marks a narrator whose recorded
+                      // chain continues past him in the data but the
+                      // adjacency was cut by a break/suspension
+                      // marker. Chain endpoints (compilers) end their
+                      // chains naturally and get no stub: in every
+                      // chain containing them they are the deepest
+                      // narrator, or they hand the chain on.
+                      const byId = new Map(dag.nodes.map((x) => [x.id, x]));
+                      return n.chainIndexes.some((ci) => {
+                        const keys = dag.chainEdges[ci] ?? [];
+                        const handsOn = keys.some((k) => Number(k.split("->")[0]) === n.id);
+                        if (handsOn) return false;
+                        return dag.nodes.some(
+                          (x) => x.chainIndexes.includes(ci) && x.depth > n.depth && byId.get(x.id)
+                        );
+                      });
+                    })
                     .map((n) => {
                       const p = layout.pos.get(n.id)!;
                       const cx = p.x + p.w / 2;
