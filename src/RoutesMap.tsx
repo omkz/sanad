@@ -357,15 +357,17 @@ export function RoutesMapModal({
           >
             {t.highlightCurrent}
           </button>
-          <button
-            aria-pressed={highlightWeak}
-            className={highlightWeak ? "on" : ""}
-            disabled={sets.weak.size === 0}
-            title={sets.weak.size === 0 ? t.noWeakRoutes : undefined}
-            onClick={() => setHighlightWeak((v) => !v)}
-          >
-            {t.highlightWeak} ({sets.weak.size})
-          </button>
+          <span title={sets.weak.size === 0 ? t.noWeakRoutes : undefined}>
+            <button
+              aria-pressed={highlightWeak}
+              className={highlightWeak ? "on" : ""}
+              disabled={sets.weak.size === 0}
+              aria-label={sets.weak.size === 0 ? `${t.highlightWeak} (0) — ${t.noWeakRoutes}` : undefined}
+              onClick={() => setHighlightWeak((v) => !v)}
+            >
+              {t.highlightWeak} ({sets.weak.size})
+            </button>
+          </span>
           {lockedId != null && <button onClick={() => setLockedId(null)}>{t.resetHighlight}</button>}
         </div>
 
@@ -411,8 +413,17 @@ export function RoutesMapModal({
                 aria-label={t.routesMap}
               >
                 <defs>
-                  <marker id="routes-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  {/* Fixed-size arrowheads (userSpaceOnUse): marker
+                      size must not scale with stroke width, or the
+                      thick spine edges turn into giant wedges. */}
+                  <marker id="routes-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
                     <path d="M 0 0 L 10 5 L 0 10 z" className="map-arrowhead" />
+                  </marker>
+                  <marker id="routes-arrow-main" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+                    <path d="M 0 0 L 10 5 L 0 10 z" className="map-arrowhead-main" />
+                  </marker>
+                  <marker id="routes-arrow-weak" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+                    <path d="M 0 0 L 10 5 L 0 10 z" className="map-arrowhead-weak" />
                   </marker>
                 </defs>
                 <g transform={`translate(${transform.x} ${transform.y}) scale(${transform.k})`}>
@@ -444,7 +455,7 @@ export function RoutesMapModal({
                       return (
                         <g key={`break-${n.id}`} className="map-breakstub">
                           <line x1={cx} x2={cx} y1={p.y + layout.nodeH} y2={p.y + layout.nodeH + 26} />
-                          <text x={cx} y={p.y + layout.nodeH + 40} textAnchor="middle">
+                          <text x={cx + 8} y={p.y + layout.nodeH + 40} textAnchor="start">
                             {t.chainBreak}
                           </text>
                         </g>
@@ -462,7 +473,7 @@ export function RoutesMapModal({
                         className={`map-edge${e.inCurrent ? " main" : ""}${isWeakRoute ? " weakroute" : ""}`}
                         strokeWidth={Math.min(9, 1.1 + 1.5 * Math.sqrt(e.count))}
                         opacity={lit ? 1 : dimOthers ? 0.14 : 1}
-                        markerEnd="url(#routes-arrow)"
+                        markerEnd={isWeakRoute ? "url(#routes-arrow-weak)" : e.inCurrent ? "url(#routes-arrow-main)" : "url(#routes-arrow)"}
                       >
                         <title>{`${t.edgeRoutes(e.count)}`}</title>
                       </path>
