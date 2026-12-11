@@ -176,17 +176,41 @@ export function RoutesMapModal({
     setTransform({ k, x: viewport.w / 2 - layout.spineX * k, y: viewport.h / 2 - focusY * k });
   }, [layout, viewport, fitView]);
 
-  // First view for each family: spine focus. The identity covers
+  // Overview: show as much of the whole network as fits while
+  // narrator labels stay readable. When fitting everything would
+  // shrink labels past legibility (large families on narrow
+  // screens), hold a readable zoom floor and centre on the spine
+  // and the graph's vertical middle; the rest is one pan away.
+  const overviewView = useCallback(() => {
+    if (!layout || viewport.w === 0) return;
+    const fitK = Math.min((viewport.w - 24) / layout.width, (viewport.h - 24) / layout.height, 2.2);
+    const readableFloor = 0.62;
+    if (fitK >= readableFloor) {
+      fitView();
+      return;
+    }
+    const k = readableFloor;
+    // Frame from the source down through the spine and its first
+    // fan-out: the transmission story reads top-down, so the
+    // opening view starts at the top rather than mid-graph.
+    const spineYs = layout.spineIds.map((id) => (layout.pos.get(id)?.y ?? 0) + layout.nodeH / 2);
+    const focusY = spineYs.length
+      ? (Math.min(...spineYs) + Math.max(...spineYs) + layout.nodeH + 62) / 2
+      : layout.height / 2;
+    setTransform({ k, x: viewport.w / 2 - layout.spineX * k, y: viewport.h / 2 - focusY * k });
+  }, [layout, viewport, fitView]);
+
+  // First view for each family: the overview. The identity covers
   // the family key, language, and the node/edge sets, so switching
-  // families (even to one with equal counts) always re-focuses.
+  // families (even to one with equal counts) always re-frames.
   useEffect(() => {
     if (!layout || !dag || viewport.w === 0) return;
     const key = layoutIdentity(dag, lang, familyKey);
     if (initialisedFor.current === key) return;
     initialisedFor.current = key;
-    focusSpine();
+    overviewView();
     setLayoutReady(true);
-  }, [layout, dag, viewport, lang, familyKey, focusSpine]);
+  }, [layout, dag, viewport, lang, familyKey, overviewView]);
 
   // Drawer toggle resizes the graph viewport (flex). Keep the scale
   // and shift the transform by half the viewport delta so the spine
@@ -253,8 +277,8 @@ export function RoutesMapModal({
     setHoverId(null);
     setHighlightCurrent(true);
     setHighlightWeak(false);
-    focusSpine();
-  }, [focusSpine]);
+    overviewView();
+  }, [overviewView]);
 
   // Route sets for highlighting.
   const sets = useMemo(() => {
@@ -394,6 +418,7 @@ export function RoutesMapModal({
             </button>
           </span>
           <button onClick={fitView}>{t.fitView}</button>
+          <button onClick={focusSpine}>{t.focusSpine}</button>
           <button onClick={resetView}>{t.resetView}</button>
           <button
             aria-pressed={highlightCurrent}
@@ -538,7 +563,7 @@ export function RoutesMapModal({
                         d={d}
                         className={`map-edge${e.inCurrent ? " main" : ""}${isWeakRoute ? " weakroute" : ""}`}
                         strokeWidth={Math.min(9, 1.1 + 1.5 * Math.sqrt(e.count))}
-                        opacity={lit ? 1 : dimOthers ? 0.14 : 1}
+                        opacity={lit ? 1 : dimOthers ? 0.34 : 1}
                         markerEnd={isWeakRoute ? "url(#routes-arrow-weak)" : e.inCurrent ? "url(#routes-arrow-main)" : "url(#routes-arrow)"}
                       >
                         <title>{`${t.edgeRoutes(e.count)}`}</title>
@@ -562,7 +587,7 @@ export function RoutesMapModal({
                       <g
                         key={n.id}
                         className={cls}
-                        opacity={lit ? 1 : 0.3}
+                        opacity={lit ? 1 : 0.5}
                         onMouseEnter={() => setHoverId(n.id)}
                         onMouseLeave={() => setHoverId(null)}
                         onPointerDown={(e) => e.stopPropagation()}
