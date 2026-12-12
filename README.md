@@ -111,6 +111,17 @@ The server opens **data/sanad.rl** and checks it against the integrity manifest 
 
 [Relate](https://github.com/neo4j/relate) · TypeScript · React · Vite · WebAssembly · OPFS · ELK.js · Model Context Protocol
 
+## Future roadmap
+
+Sanad is currently focused on making hadith transmission chains easier to inspect. The next steps are about turning that starting point into a useful research tool:
+
+- **Build a stronger data foundation.** Add more collections carefully, improve narrator identity matching, and make source references and chain completeness easier to verify.
+- **Go deeper on transmission analysis.** Improve cross-collection comparison, shared-narrator discovery, and exploration of how routes branch and overlap.
+- **Support real research workflows.** Let researchers save investigations, annotate chains and narrators, and share findings with the evidence and sources behind them.
+- **Make AI assistance accountable.** Explore research assistance that works from the available source records and links its answers back to the underlying evidence.
+
+These are directions for future development, not features currently available in Sanad.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
